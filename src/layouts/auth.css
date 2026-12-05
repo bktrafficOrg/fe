@@ -1,0 +1,86 @@
+@layer theme, utilities;
+
+@import 'tailwindcss/theme.css' layer(theme) prefix(tw);
+@import 'tailwindcss/utilities.css' layer(utilities) prefix(tw) source(none);
+@source "./AuthLayout.tsx";
+@source "../features/auth/components/SignIn.tsx";
+
+.auth-screen {
+  --auth-button-text: #fff;
+  --auth-field-border: color-mix(in srgb, var(--muted) 62%, var(--line));
+
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.auth-banner {
+  background:
+    linear-gradient(180deg, transparent 40%, #101516ed 100%),
+    url('../assets/traffic-hero.webp') center / cover no-repeat;
+}
+
+[data-theme='dark'] .auth-screen {
+  --auth-button-text: #231611;
+}
+
+body:has(.auth-screen) {
+  min-width: 0;
+}
+
+.auth-toolbar .preferences {
+  gap: 1rem;
+}
+
+.auth-toolbar .preferences > button {
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--ink);
+}
+
+.auth-screen .MuiInputLabel-root,
+.auth-screen .MuiFormHelperText-root {
+  color: var(--muted);
+}
+
+.auth-screen .MuiInputLabel-root.Mui-focused {
+  color: var(--accent);
+}
+
+.auth-screen .MuiOutlinedInput-root {
+  color: var(--ink);
+}
+
+.auth-screen .MuiOutlinedInput-root .MuiOutlinedInput-notchedOutline {
+  border-color: var(--auth-field-border);
+}
+
+.auth-screen
+  .MuiOutlinedInput-root:is(:hover, .Mui-focused)
+  .MuiOutlinedInput-notchedOutline {
+  border-color: var(--accent);
+}
+
+.auth-screen form .MuiButton-contained:not(.Mui-disabled) {
+  background-color: var(--accent);
+  color: var(--auth-button-text);
+}
+
+.auth-screen form .MuiButton-contained:not(.Mui-disabled):hover {
+  background-color: color-mix(in srgb, var(--accent) 87%, var(--ink));
+}
+
+.auth-screen .auth-google {
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.auth-screen .auth-google.Mui-disabled {
+  color: var(--muted);
+  border-color: var(--line);
+  opacity: 0.7;
+}
+
+.auth-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

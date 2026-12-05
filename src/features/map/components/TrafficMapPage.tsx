@@ -1,0 +1,428 @@
+import { useEffect, useRef, useState } from 'react'
+import HubOutlined from '@mui/icons-material/HubOutlined'
+import Add from '@mui/icons-material/Add'
+import Remove from '@mui/icons-material/Remove'
+import {
+  Alert,
+  Box,
+  Divider,
+  IconButton,
+  Paper,
+  Stack,
+  Typography,
+} from '@mui/material'
+import type { Theme } from '@mui/material/styles'
+import { latLngBounds, type Map as LeafletMap } from 'leaflet'
+import {
+  MapContainer,
+  Polyline,
+  TileLayer,
+  Tooltip,
+  useMap,
+} from 'react-leaflet'
+import { useTranslation } from 'react-i18next'
+import 'leaflet/dist/leaflet.css'
+import { formatDate } from '../../../utils/format'
+import type { Profile } from '../../auth/types'
+import {
+  cartoKey,
+  initialCenter,
+  voyagerAttribution,
+  voyagerUrl,
+} from '../basemap'
+import {
+  type TrafficPosition,
+  useTrafficForecast,
+} from '../hooks/useTrafficForecast'
+import { MapTopRightMenu } from './MapTopRightMenu'
+import { FlyToPlace, PlaceSearch } from './PlaceSearch'
+import type { PlacePosition } from '../hooks/useGeocode'
+import { TimeHorizonSlider } from './TimeHorizonSlider'
+
+const colors = { fast: '#4caf50', moderate: '#ff9800', slow: '#f44336' }
+const widget = { position: 'absolute', zIndex: 1000 } as const
+const toolbarHeight = 36
+const compactAlert = {
+  py: 0,
+  px: 1.25,
+  '& .MuiAlert-icon': { fontSize: 18, mr: 0.75, py: 0.5 },
+  '& .MuiAlert-message': { py: 0.5, typography: 'body2' },
+} as const
+
+const glassSurface = (theme: Theme) => ({
+  color: 'text.primary',
+  bgcolor:
+    theme.palette.mode === 'dark'
+      ? 'rgba(20, 24, 27, 0.88)'
+      : 'rgba(255, 255, 255, 0.86)',
+  backdropFilter: 'blur(10px)',
+  backgroundImage: 'none',
+  border: 1,
+  borderColor: 'divider',
+  borderRadius: 2,
+  boxShadow: 3,
+})
+
+function getTrafficColor(speed: number) {
+  if (speed > 30) return colors.fast
+  if (speed >= 15) return colors.moderate
+  return colors.slow
+}
+
+function MapViewport({
+  paths,
+  hasSearched,
+}: {
+  paths: TrafficPosition[][]
+  hasSearched: boolean
+}) {
+  const map = useMap()
+  const hasFramedForecast = useRef(false)
+
+  useEffect(() => {
+    if (hasSearched || hasFramedForecast.current || !paths.length) return
+    hasFramedForecast.current = true
+    map.fitBounds(latLngBounds(paths.flat()), {
+      animate: false,
+      paddingTopLeft: [36, 138],
+      paddingBottomRight: [36, 132],
+      maxZoom: 16,
+    })
+  }, [map, paths, hasSearched])
+
+  return null
+}
+
+function MapZoomControls({ map }: { map: LeafletMap }) {
+  const { t } = useTranslation()
+  const [zoom, setZoom] = useState(() => map.getZoom())
+
+  useEffect(() => {
+    const updateZoom = () => setZoom(map.getZoom())
+    map.on('zoomend', updateZoom)
+    return () => {
+      map.off('zoomend', updateZoom)
+    }
+  }, [map])
+
+  return (
+    <Paper
+      sx={[
+        glassSurface,
+        {
+          ...widget,
+          right: 16,
+          bottom: { xs: 'calc(100% + 8px)', sm: 0 },
+          borderRadius: 2.5,
+          p: 0,
+          pointerEvents: 'auto',
+        },
+      ]}
+    >
+      <Stack>
+        <IconButton
+          size="small"
+          aria-label={t('traffic_map.zoom_in')}
+          disabled={zoom >= map.getMaxZoom()}
+          onClick={() => map.zoomIn()}
+        >
+          <Add fontSize="small" />
+        </IconButton>
+        <Divider />
+        <IconButton
+          size="small"
+          aria-label={t('traffic_map.zoom_out')}
+          disabled={zoom <= map.getMinZoom()}
+          onClick={() => map.zoomOut()}
+        >
+          <Remove fontSize="small" />
+        </IconButton>
+      </Stack>
+    </Paper>
+  )
+}
+
+export default function TrafficMapPage({
+  profile,
+  navigate,
+  onLogout,
+  loggingOut,
+  logoutError,
+}: {
+  profile: Profile | null
+  navigate: (path: string) => void
+  onLogout: () => void
+  loggingOut: boolean
+  logoutError: string
+}) {
+  const { t, i18n } = useTranslation()
+  const [map, setMap] = useState<LeafletMap | null>(null)
+  const [selection, setSelection] = useState(() => ({
+    minutes: 0,
+    targetTimeMs: Date.now(),
+  }))
+  const [place, setPlace] = useState<PlacePosition | null>(null)
+  const { forecast, loading, error } = useTrafficForecast(
+    selection.targetTimeMs,
+  )
+  const routes = (forecast?.data ?? []).flatMap(
+    ({ nodeId, averageSpeed, polyline }) =>
+      polyline && polyline.length >= 2 && Number.isFinite(averageSpeed)
+        ? [{ nodeId, averageSpeed, polyline }]
+        : [],
+  )
+  const speedFormat = new Intl.NumberFormat(i18n.resolvedLanguage, {
+    maximumFractionDigits: 1,
+  })
+
+  return (
+    <Box
+      component="main"
+      aria-label={t('traffic_map.title')}
+      sx={{
+        position: 'relative',
+        isolation: 'isolate',
+        height: '100dvh',
+        width: '100%',
+        overflow: 'hidden',
+        bgcolor: 'background.default',
+        '& .leaflet-shell': { position: 'absolute', inset: 0 },
+        '& .leaflet-container': {
+          fontFamily: 'inherit',
+          height: '100%',
+          width: '100%',
+          bgcolor: 'background.default',
+        },
+      }}
+    >
+      <Box className="leaflet-shell">
+        <MapContainer
+          ref={setMap}
+          center={initialCenter}
+          zoom={12}
+          minZoom={0}
+          maxZoom={20}
+          zoomControl={false}
+        >
+          {cartoKey && (
+            <TileLayer
+              url={voyagerUrl}
+              attribution={voyagerAttribution}
+              maxZoom={20}
+            />
+          )}
+          <MapViewport
+            paths={routes.map(({ polyline }) => polyline)}
+            hasSearched={place !== null}
+          />
+          <FlyToPlace position={place} />
+          {routes.map(({ nodeId, averageSpeed, polyline }) => (
+            <Polyline
+              key={nodeId}
+              positions={polyline}
+              pathOptions={{
+                color: getTrafficColor(averageSpeed),
+                weight: 6,
+                opacity: 0.95,
+              }}
+            >
+              <Tooltip sticky>
+                {t('traffic_map.speed', {
+                  value: speedFormat.format(averageSpeed),
+                })}
+              </Tooltip>
+            </Polyline>
+          ))}
+        </MapContainer>
+      </Box>
+      <Box
+        sx={{
+          ...widget,
+          top: 16,
+          insetInline: 16,
+          display: 'grid',
+          gridTemplateAreas: {
+            xs: '"brand account" "search search"',
+            sm: '"brand search account"',
+          },
+          gridTemplateColumns: {
+            xs: 'minmax(0, 1fr) auto',
+            sm: 'minmax(0, 1fr) min(340px, calc(100vw - 368px)) minmax(0, 1fr)',
+          },
+          gap: 1,
+          alignItems: 'start',
+          pointerEvents: 'none',
+          '& > *': { pointerEvents: 'auto' },
+        }}
+      >
+        <Box
+          sx={(theme) => ({
+            gridArea: 'brand',
+            justifySelf: 'start',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.75,
+            p: 0.5,
+            px: 1.5,
+            height: toolbarHeight,
+            color: 'text.primary',
+            filter:
+              theme.palette.mode === 'dark'
+                ? 'drop-shadow(0 1px 1px #171a17)'
+                : 'drop-shadow(0 1px 1px #fff)',
+            cursor: 'default',
+            userSelect: 'none',
+          })}
+        >
+          <HubOutlined
+            color="primary"
+            sx={{ fontSize: 16 }}
+            aria-hidden="true"
+          />
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+            BKTraffic
+          </Typography>
+        </Box>
+        <Stack
+          spacing={0.75}
+          sx={{ gridArea: 'search', width: 'min(340px, 100%)', mx: 'auto' }}
+        >
+          <PlaceSearch onPlace={setPlace} />
+          {!cartoKey && (
+            <Alert severity="warning" sx={compactAlert}>
+              {t('traffic_map.basemap_unavailable')}
+            </Alert>
+          )}
+        </Stack>
+
+        <MapTopRightMenu
+          height={toolbarHeight}
+          profile={profile}
+          navigate={navigate}
+          onLogout={onLogout}
+          loggingOut={loggingOut}
+        />
+      </Box>
+
+      <Box
+        sx={{
+          ...widget,
+          left: '50%',
+          transform: 'translateX(-50%)',
+          bottom: 'max(24px, env(safe-area-inset-bottom))',
+          width: '100%',
+          pointerEvents: 'none',
+        }}
+      >
+        {map && <MapZoomControls map={map} />}
+        <Stack
+          spacing={0.5}
+          sx={{
+            width: 'min(340px, calc(100% - 32px))',
+            mx: 'auto',
+            pointerEvents: 'auto',
+          }}
+        >
+          {logoutError && (
+            <Alert severity="error" sx={compactAlert}>
+              {logoutError}
+            </Alert>
+          )}
+          {error && (
+            <Alert severity="error" sx={compactAlert}>
+              {t('traffic_map.error')}
+            </Alert>
+          )}
+          {(loading || forecast) && (
+            <Paper
+              sx={[
+                glassSurface,
+                {
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  columnGap: 1,
+                  py: 0.5,
+                  px: 1,
+                  borderRadius: 2,
+                  textAlign: 'center',
+                },
+              ]}
+            >
+              <Typography
+                component="span"
+                role="status"
+                variant="caption"
+                color="text.secondary"
+              >
+                {loading
+                  ? t('traffic_map.loading')
+                  : t('traffic_map.data_time', {
+                      time: formatDate(forecast?.resolvedTimestamp),
+                    })}
+              </Typography>
+              {forecast && routes.length === 0 && (
+                <Typography
+                  component="span"
+                  variant="caption"
+                  color="text.secondary"
+                >
+                  {t('traffic_map.empty')}
+                </Typography>
+              )}
+              {routes.length > 0 && (
+                <Stack
+                  direction="row"
+                  useFlexGap
+                  sx={{
+                    flexWrap: 'wrap',
+                    justifyContent: 'center',
+                    columnGap: 1,
+                  }}
+                >
+                  {(['fast', 'moderate', 'slow'] as const).map((level) => (
+                    <Stack
+                      key={level}
+                      direction="row"
+                      spacing={0.5}
+                      sx={{ alignItems: 'center' }}
+                    >
+                      <Box
+                        aria-hidden="true"
+                        sx={{
+                          width: 10,
+                          height: 3,
+                          borderRadius: 1,
+                          bgcolor: colors[level],
+                        }}
+                      />
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ whiteSpace: 'nowrap' }}
+                      >
+                        {t(`traffic_map.${level}`)}
+                      </Typography>
+                    </Stack>
+                  ))}
+                </Stack>
+              )}
+            </Paper>
+          )}
+          <Paper sx={[glassSurface, { py: 0.5, px: 2, borderRadius: 3 }]}>
+            <TimeHorizonSlider
+              value={selection.minutes}
+              onChange={(minutes) =>
+                setSelection({
+                  minutes,
+                  targetTimeMs: Date.now() + minutes * 60_000,
+                })
+              }
+            />
+          </Paper>
+        </Stack>
+      </Box>
+    </Box>
+  )
+}

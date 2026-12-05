@@ -1,0 +1,44 @@
+export type AgentStatus = 'ONLINE' | 'OFFLINE' | 'PAUSED' | 'REVOKED'
+export type AgentHealth = {
+  status:
+    | 'HEALTHY'
+    | 'DEGRADED'
+    | 'DISCONNECTED'
+    | 'WAITING'
+    | 'INACTIVE'
+    | 'UNCONFIGURED'
+  lastSubmissionAt: string | null
+  nodes?: {
+    nodeId: string
+    status: 'HEALTHY' | 'NO_SIGNAL' | 'WAITING' | 'INACTIVE'
+    lastSubmissionAt: string | null
+  }[]
+}
+export type Agent = {
+  agentId: string
+  ownerId: string | null
+  name?: string
+  description?: string
+  status: AgentStatus
+  nodeCount: number
+  health: AgentHealth
+}
+export type RoadNode = {
+  _id: string
+  h3Cells: string[]
+  coordinates?: [number, number][]
+}
+export type AgentTopology = {
+  agentId: string
+  managedNodes: string[]
+  nodes: RoadNode[]
+  connections?: { source: string; target: string }[]
+}
+export type AgentCredentials = { agentId: string; apiKey: string }
+export type AgentStats = {
+  maxAgentsAllowed: number | null
+  totalAgents: number
+  enabledAgents: number
+  quotaUsed: number
+  managedNodes: number
+}
