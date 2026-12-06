@@ -20,10 +20,9 @@ import 'leaflet/dist/leaflet.css'
 import { api, ApiError } from '../../../services/http'
 import { useAction } from '../../../utils/forms'
 import {
-  cartoKey,
   initialCenter,
   voyagerAttribution,
-  voyagerUrl,
+  useBasemap,
 } from '../../map/basemap'
 import { FlyToPlace, PlaceSearch } from '../../map/components/PlaceSearch'
 import type { PlacePosition } from '../../map/hooks/useGeocode'
@@ -83,6 +82,7 @@ export function NodeRegistrationModal({
   onSave: (path: Position[]) => Promise<void>
 }) {
   const { t } = useTranslation()
+  const basemap = useBasemap()
   const titleId = useId()
   const request = useRef<AbortController | null>(null)
   const [originalPolyline, setOriginalPolyline] = useState<Position[]>([])
@@ -172,9 +172,13 @@ export function NodeRegistrationModal({
               {t('agents.register_routes_to_receive_a_new')}
             </Alert>
           )}
-          {!cartoKey && (
+          {basemap && !basemap.url && (
             <Alert severity="warning">
-              {t('traffic_map.basemap_unavailable')}
+              {t(
+                basemap.error
+                  ? 'traffic_map.basemap_load_failed'
+                  : 'traffic_map.basemap_unavailable',
+              )}
             </Alert>
           )}
           <Box
@@ -200,9 +204,9 @@ export function NodeRegistrationModal({
             }}
           >
             <MapContainer center={center} zoom={13} maxZoom={20}>
-              {cartoKey && (
+              {basemap?.url && (
                 <TileLayer
-                  url={voyagerUrl}
+                  url={basemap.url}
                   attribution={voyagerAttribution}
                   maxZoom={20}
                 />

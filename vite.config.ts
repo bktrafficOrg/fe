@@ -15,6 +15,7 @@ export default defineConfig(({ mode }) => {
         '/nodes',
         '/payments',
         '/admin/stats',
+        '/map/config',
         '/map/search',
         '^/auth/(?:providers|google(?:/callback)?|refresh|logout|password/[^/?]+)(?:[?]|$)',
       ].map((path) => [path, { target }]),

@@ -336,6 +336,7 @@
   "dashboard.of_slots_used_paused_agents_still": "Đã dùng {{value1}}/{{value2}} suất. Agent tạm dừng vẫn giữ suất đã cấp.",
   "dashboard.manage_plan": "Quản lý gói",
   "traffic_map.title": "Bản đồ dự báo giao thông",
+  "traffic_map.basemap_load_failed": "Không tải được cấu hình bản đồ nền.",
   "traffic_map.basemap_unavailable": "Bản đồ nền chưa được cấu hình.",
   "traffic_map.open": "Xem bản đồ giao thông",
   "traffic_map.about": "Về chúng tôi",

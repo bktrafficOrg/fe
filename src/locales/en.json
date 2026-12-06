@@ -338,6 +338,7 @@
   "dashboard.of_slots_used_paused_agents_still": "{{value1}} of {{value2}} slots used. Paused agents still occupy a slot.",
   "dashboard.manage_plan": "Manage plan",
   "traffic_map.title": "Traffic forecast map",
+  "traffic_map.basemap_load_failed": "Could not load the basemap configuration.",
   "traffic_map.basemap_unavailable": "The basemap is not configured.",
   "traffic_map.open": "View traffic map",
   "traffic_map.about": "About us",

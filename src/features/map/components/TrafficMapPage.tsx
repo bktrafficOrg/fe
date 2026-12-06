@@ -24,12 +24,7 @@ import { useTranslation } from 'react-i18next'
 import 'leaflet/dist/leaflet.css'
 import { formatDate } from '../../../utils/format'
 import type { Profile } from '../../auth/types'
-import {
-  cartoKey,
-  initialCenter,
-  voyagerAttribution,
-  voyagerUrl,
-} from '../basemap'
+import { initialCenter, voyagerAttribution, useBasemap } from '../basemap'
 import {
   type TrafficPosition,
   useTrafficForecast,
@@ -156,6 +151,7 @@ export default function TrafficMapPage({
   logoutError: string
 }) {
   const { t, i18n } = useTranslation()
+  const basemap = useBasemap()
   const [map, setMap] = useState<LeafletMap | null>(null)
   const [selection, setSelection] = useState(() => ({
     minutes: 0,
@@ -204,9 +200,9 @@ export default function TrafficMapPage({
           maxZoom={20}
           zoomControl={false}
         >
-          {cartoKey && (
+          {basemap?.url && (
             <TileLayer
-              url={voyagerUrl}
+              url={basemap.url}
               attribution={voyagerAttribution}
               maxZoom={20}
             />
@@ -288,9 +284,13 @@ export default function TrafficMapPage({
           sx={{ gridArea: 'search', width: 'min(340px, 100%)', mx: 'auto' }}
         >
           <PlaceSearch onPlace={setPlace} />
-          {!cartoKey && (
+          {basemap && !basemap.url && (
             <Alert severity="warning" sx={compactAlert}>
-              {t('traffic_map.basemap_unavailable')}
+              {t(
+                basemap.error
+                  ? 'traffic_map.basemap_load_failed'
+                  : 'traffic_map.basemap_unavailable',
+              )}
             </Alert>
           )}
         </Stack>
