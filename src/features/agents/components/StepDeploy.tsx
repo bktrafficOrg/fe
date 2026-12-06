@@ -11,9 +11,13 @@ import {
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../services/http'
-import type { AgentCredentials, AgentStatus } from '../types'
+import type { AgentCredentials, AgentStatus, DraftTopology } from '../types'
+import { createAgentTopology } from '../utils/agentTopology'
 
-export type CreatedAgent = AgentCredentials & { managedNodes: string[] }
+export type CreatedAgent = AgentCredentials & {
+  managedNodes: string[]
+  connections: DraftTopology['connections']
+}
 
 export function StepDeploy({
   credentials,
@@ -62,18 +66,19 @@ export function StepDeploy({
     }
   }, [agentId])
 
-  function downloadConfig() {
-    const config = JSON.stringify(
-      { serverUrl: window.location.origin, agentId, apiKey },
-      null,
-      2,
+  function downloadTopology() {
+    const topology = createAgentTopology(
+      credentials.managedNodes,
+      credentials.connections,
     )
     const href = URL.createObjectURL(
-      new Blob([config + '\n'], { type: 'application/json' }),
+      new Blob([JSON.stringify(topology, null, 2) + '\n'], {
+        type: 'application/json',
+      }),
     )
     const link = document.createElement('a')
     link.href = href
-    link.download = 'config.json'
+    link.download = 'topology.json'
     document.body.appendChild(link)
     link.click()
     link.remove()
@@ -102,13 +107,13 @@ export function StepDeploy({
           userSelect: 'all',
         }}
       >
-        {`docker run -d --name bktraffic-agent --env AGENT_ID=${agentId} --env API_KEY=${apiKey} bktraffic/edge-agent:latest`}
+        {`docker run -d --name bktraffic-agent --env SERVER_URL="${window.location.origin}" --env AGENT_ID=${agentId} --env API_KEY=${apiKey} bktraffic/edge-agent:latest`}
       </Box>
       <Button
         size="small"
         variant="outlined"
         startIcon={<DownloadOutlined />}
-        onClick={downloadConfig}
+        onClick={downloadTopology}
         sx={{ alignSelf: 'flex-start' }}
       >
         {t('agents.wizard_download')}
