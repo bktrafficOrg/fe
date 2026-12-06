@@ -2,14 +2,28 @@ import { useEffect, useState } from 'react'
 import { publicApi } from '../../../services/http'
 
 export type TrafficPosition = [lat: number, lng: number]
+export type TrafficLevel =
+  'free_flow' | 'slow' | 'congested' | 'jam' | 'no_data'
+
+export interface TrafficForecastRow {
+  nodeId: string
+  polyline: TrafficPosition[] | null
+  speedRatio: number | null
+  speedKmh: number | null
+  level: TrafficLevel
+  confidence: number | null
+  agentCount: number
+  spread: number | null
+  disputed: boolean
+  horizonMinutes: number | null
+  stale: boolean
+  generatedAt: string | null
+}
 
 export interface TrafficForecast {
   resolvedTimestamp: string
-  data: {
-    nodeId: string
-    averageSpeed: number
-    polyline: TrafficPosition[] | null
-  }[]
+  thresholds: Record<'free_flow' | 'slow' | 'congested', number>
+  data: TrafficForecastRow[]
 }
 
 export function useTrafficForecast(targetTimeMs: number) {

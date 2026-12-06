@@ -26,6 +26,7 @@ import { formatDate } from '../../../utils/format'
 import type { Profile } from '../../auth/types'
 import { initialCenter, voyagerAttribution, useBasemap } from '../basemap'
 import {
+  type TrafficLevel,
   type TrafficPosition,
   useTrafficForecast,
 } from '../hooks/useTrafficForecast'
@@ -33,8 +34,8 @@ import { MapTopRightMenu } from './MapTopRightMenu'
 import { FlyToPlace, PlaceSearch } from './PlaceSearch'
 import type { PlacePosition } from '../hooks/useGeocode'
 import { TimeHorizonSlider } from './TimeHorizonSlider'
+import { trafficColors, trafficLineStyle } from '../traffic-style'
 
-const colors = { fast: '#4caf50', moderate: '#ff9800', slow: '#f44336' }
 const widget = { position: 'absolute', zIndex: 1000 } as const
 const toolbarHeight = 36
 const compactAlert = {
@@ -57,12 +58,6 @@ const glassSurface = (theme: Theme) => ({
   borderRadius: 2,
   boxShadow: 3,
 })
-
-function getTrafficColor(speed: number) {
-  if (speed > 30) return colors.fast
-  if (speed >= 15) return colors.moderate
-  return colors.slow
-}
 
 function MapViewport({
   paths,
@@ -161,15 +156,37 @@ export default function TrafficMapPage({
   const { forecast, loading, error } = useTrafficForecast(
     selection.targetTimeMs,
   )
-  const routes = (forecast?.data ?? []).flatMap(
-    ({ nodeId, averageSpeed, polyline }) =>
-      polyline && polyline.length >= 2 && Number.isFinite(averageSpeed)
-        ? [{ nodeId, averageSpeed, polyline }]
-        : [],
+  const routes = (forecast?.data ?? []).flatMap((row) =>
+    row.polyline && row.polyline.length >= 2
+      ? [{ ...row, polyline: row.polyline }]
+      : [],
   )
   const speedFormat = new Intl.NumberFormat(i18n.resolvedLanguage, {
     maximumFractionDigits: 1,
   })
+  const ratioFormat = new Intl.NumberFormat(i18n.resolvedLanguage, {
+    style: 'percent',
+    maximumFractionDigits: 2,
+  })
+  const thresholds = forecast?.thresholds
+  const legend =
+    thresholds &&
+    ([
+      {
+        level: 'free_flow',
+        range: `≥ ${ratioFormat.format(thresholds.free_flow)}`,
+      },
+      {
+        level: 'slow',
+        range: `${ratioFormat.format(thresholds.slow)} – < ${ratioFormat.format(thresholds.free_flow)}`,
+      },
+      {
+        level: 'congested',
+        range: `${ratioFormat.format(thresholds.congested)} – < ${ratioFormat.format(thresholds.slow)}`,
+      },
+      { level: 'jam', range: `< ${ratioFormat.format(thresholds.congested)}` },
+      { level: 'no_data', range: '' },
+    ] satisfies { level: TrafficLevel; range: string }[])
 
   return (
     <Box
@@ -212,23 +229,55 @@ export default function TrafficMapPage({
             hasSearched={place !== null}
           />
           <FlyToPlace position={place} />
-          {routes.map(({ nodeId, averageSpeed, polyline }) => (
-            <Polyline
-              key={nodeId}
-              positions={polyline}
-              pathOptions={{
-                color: getTrafficColor(averageSpeed),
-                weight: 6,
-                opacity: 0.95,
-              }}
-            >
-              <Tooltip sticky>
-                {t('traffic_map.speed', {
-                  value: speedFormat.format(averageSpeed),
-                })}
-              </Tooltip>
-            </Polyline>
-          ))}
+          {routes.map(
+            ({
+              nodeId,
+              polyline,
+              level,
+              speedKmh,
+              speedRatio,
+              horizonMinutes,
+              agentCount,
+              stale,
+              disputed,
+            }) => (
+              <Polyline
+                key={nodeId}
+                positions={polyline}
+                pathOptions={trafficLineStyle(level, stale, disputed)}
+              >
+                <Tooltip sticky>
+                  <strong>{t(`traffic_map.level.${level}`)}</strong>
+                  {speedKmh !== null && (
+                    <div>
+                      {t('traffic_map.speed', {
+                        value: speedFormat.format(speedKmh),
+                      })}
+                    </div>
+                  )}
+                  {speedRatio !== null && (
+                    <div>
+                      {t('traffic_map.speed_ratio', {
+                        value: ratioFormat.format(speedRatio),
+                      })}
+                    </div>
+                  )}
+                  {horizonMinutes !== null && (
+                    <div>
+                      {t('traffic_map.horizon', {
+                        value: speedFormat.format(horizonMinutes),
+                      })}
+                    </div>
+                  )}
+                  <div>
+                    {t('traffic_map.agent_count', { value: agentCount })}
+                  </div>
+                  {disputed && <div>{t('traffic_map.disputed')}</div>}
+                  {stale && <div>{t('traffic_map.stale')}</div>}
+                </Tooltip>
+              </Polyline>
+            ),
+          )}
         </MapContainer>
       </Box>
       <Box
@@ -371,7 +420,7 @@ export default function TrafficMapPage({
                   {t('traffic_map.empty')}
                 </Typography>
               )}
-              {routes.length > 0 && (
+              {legend && routes.length > 0 && (
                 <Stack
                   direction="row"
                   useFlexGap
@@ -381,7 +430,7 @@ export default function TrafficMapPage({
                     columnGap: 1,
                   }}
                 >
-                  {(['fast', 'moderate', 'slow'] as const).map((level) => (
+                  {legend.map(({ level, range }) => (
                     <Stack
                       key={level}
                       direction="row"
@@ -392,9 +441,9 @@ export default function TrafficMapPage({
                         aria-hidden="true"
                         sx={{
                           width: 10,
-                          height: 3,
+                          height: level === 'jam' ? 5 : 3,
                           borderRadius: 1,
-                          bgcolor: colors[level],
+                          bgcolor: trafficColors[level],
                         }}
                       />
                       <Typography
@@ -402,10 +451,20 @@ export default function TrafficMapPage({
                         color="text.secondary"
                         sx={{ whiteSpace: 'nowrap' }}
                       >
-                        {t(`traffic_map.${level}`)}
+                        {t(`traffic_map.level.${level}`)} {range}
                       </Typography>
                     </Stack>
                   ))}
+                  {routes.some(({ disputed }) => disputed) && (
+                    <Typography variant="caption" color="text.secondary">
+                      {t('traffic_map.disputed_legend')}
+                    </Typography>
+                  )}
+                  {routes.some(({ stale }) => stale) && (
+                    <Typography variant="caption" color="text.secondary">
+                      {t('traffic_map.stale_legend')}
+                    </Typography>
+                  )}
                 </Stack>
               )}
             </Paper>

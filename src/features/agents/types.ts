@@ -37,6 +37,9 @@ export type RoadNode = {
   _id: string
   h3Cells: string[]
   coordinates?: [number, number][]
+  freeFlowSpeed?: number | null
+  freeFlowVersion?: number
+  freeFlowNeedsReview?: boolean
 }
 export type AgentTopology = {
   agentId: string

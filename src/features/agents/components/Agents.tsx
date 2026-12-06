@@ -519,6 +519,8 @@ export function AgentDetail({
     null,
   )
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [road, setRoad] = useState<RoadNode | null>(null)
+  const roadAction = useAction()
   const dialog = useAction()
   const nodes = detail.data?.nodes ?? []
   const healthByNode = new Map(
@@ -707,6 +709,7 @@ export function AgentDetail({
                     <TableRow>
                       <TableCell>{t('agents.node_id')}</TableCell>
                       <TableCell>{t('agents.coordinates_lat_lng')}</TableCell>
+                      <TableCell>{t('agents.free_flow_speed')}</TableCell>
                       <TableCell>{t('agents.signal')}</TableCell>
                       <TableCell>{t('common.actions')}</TableCell>
                     </TableRow>
@@ -773,6 +776,29 @@ export function AgentDetail({
                           )}
                         </TableCell>
                         <TableCell>
+                          {node.freeFlowSpeed == null ? (
+                            <Typography variant="body2" color="warning.main">
+                              {t('agents.free_flow_missing')}
+                            </Typography>
+                          ) : (
+                            <>
+                              {t('traffic_map.speed', {
+                                value: node.freeFlowSpeed,
+                              })}
+                              <span className="table-secondary">
+                                {t('agents.free_flow_version', {
+                                  value: node.freeFlowVersion ?? 1,
+                                })}
+                                {node.freeFlowNeedsReview &&
+                                  ` · ${t('agents.free_flow_review')}`}
+                              </span>
+                            </>
+                          )}
+                          <Button size="small" onClick={() => setRoad(node)}>
+                            {t('agents.edit_free_flow_speed')}
+                          </Button>
+                        </TableCell>
+                        <TableCell>
                           {healthByNode.get(node._id) && (
                             <Badge
                               status={healthByNode.get(node._id)!.status}
@@ -828,6 +854,58 @@ export function AgentDetail({
         credentials={agentKey}
         onClose={() => setAgentKey(null)}
       />
+      <Dialog
+        open={road !== null}
+        onClose={() => !roadAction.busy && setRoad(null)}
+        fullWidth
+        maxWidth="xs"
+      >
+        {road && (
+          <form
+            key={road._id}
+            onSubmit={(event) => {
+              const data = submitForm(event)
+              void roadAction.run(async () => {
+                await api(endpoint + '/nodes/' + road._id, 'PATCH', {
+                  freeFlowSpeed: Number(field(data, 'freeFlowSpeed')),
+                })
+                setRoad(null)
+                reload()
+              })
+            }}
+          >
+            <DialogTitle>{t('agents.edit_free_flow_speed')}</DialogTitle>
+            <DialogContent className="stack-fields">
+              <ErrorNote error={roadAction.error} />
+              <TextField
+                name="freeFlowSpeed"
+                type="number"
+                label={t('agents.free_flow_speed')}
+                defaultValue={road.freeFlowSpeed ?? ''}
+                slotProps={{
+                  inputLabel: { shrink: true },
+                  htmlInput: { min: 0.01, step: 'any' },
+                }}
+                required
+                fullWidth
+                autoFocus
+              />
+            </DialogContent>
+            <DialogActions>
+              <Button disabled={roadAction.busy} onClick={() => setRoad(null)}>
+                {t('common.dismiss')}
+              </Button>
+              <Button
+                type="submit"
+                variant="contained"
+                disabled={roadAction.busy}
+              >
+                {t('agents.save_changes')}
+              </Button>
+            </DialogActions>
+          </form>
+        )}
+      </Dialog>
       {editor === 'map' && (
         <NodeRegistrationModal
           center={
