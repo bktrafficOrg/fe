@@ -41,9 +41,10 @@ export function MapTopRightMenu({
         }
         sx={(theme) => ({
           height,
-          borderRadius: 2,
-          px: 1.5,
-          py: 0.5,
+          minWidth: 0,
+          borderRadius: '4px',
+          px: 1,
+          py: 0,
           bgcolor: 'background.paper',
           color: 'primary.main',
           borderColor: 'currentColor',

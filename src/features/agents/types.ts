@@ -1,4 +1,14 @@
-export type AgentStatus = 'ONLINE' | 'OFFLINE' | 'PAUSED' | 'REVOKED'
+export type AgentStatus = 'DRAFT' | 'ONLINE' | 'OFFLINE' | 'PAUSED' | 'REVOKED'
+export type DraftTopology = {
+  nodes: {
+    nodeId: string
+    id: string
+    name: string
+    matched?: boolean
+    coordinates?: [number, number][]
+  }[]
+  connections: { source: string; target: string }[]
+}
 export type AgentHealth = {
   status:
     | 'HEALTHY'
@@ -33,6 +43,7 @@ export type AgentTopology = {
   managedNodes: string[]
   nodes: RoadNode[]
   connections?: { source: string; target: string }[]
+  nodeAliases?: { id: string; nodeId: string; name: string }[]
 }
 export type AgentCredentials = { agentId: string; apiKey: string }
 export type AgentStats = {

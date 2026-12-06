@@ -59,6 +59,7 @@ export function Badge({ status, label }: { status: string; label?: string }) {
     UNCONFIGURED: t('ui.no_routes'),
     ONLINE: t('ui.routes_registered'),
     OFFLINE: t('ui.ready'),
+    DRAFT: t('agents.wizard_draft'),
     PAUSED: t('ui.pause'),
     REVOKED: t('ui.revoked'),
     ACTIVE: t('ui.active'),

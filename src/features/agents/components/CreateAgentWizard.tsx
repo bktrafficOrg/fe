@@ -3,6 +3,7 @@ import ArrowBack from '@mui/icons-material/ArrowBack'
 import {
   Alert,
   Button,
+  Divider,
   Paper,
   Stack,
   Step,
@@ -14,14 +15,15 @@ import {
   useTheme,
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
-import { api } from '../../../services/http'
+import { useResource } from '../../../hooks/useApi'
+import { api, ApiError } from '../../../services/http'
 import { useAction } from '../../../utils/forms'
+import type { Agent, DraftTopology } from '../types'
 import { StepTopology } from './StepTopology'
-import type { DraftConnection, DraftNode } from './StepTopology'
-import { StepDeploy } from './StepDeploy'
-import type { CreatedAgent } from './StepDeploy'
+import { StepDeploy, type CreatedAgent } from './StepDeploy'
 
 const agentList = '/console/agents'
+const actionSx = { borderRadius: 1 } as const
 
 export default function CreateAgentWizard({
   navigate,
@@ -35,36 +37,102 @@ export default function CreateAgentWizard({
   const { t } = useTranslation()
   const theme = useTheme()
   const narrow = useMediaQuery(theme.breakpoints.down('sm'))
-  const [activeStep, setActiveStep] = useState(0)
+  const [resumeId] = useState(() =>
+    new URLSearchParams(window.location.search).get('draft'),
+  )
+  const [agentId, setAgentId] = useState(resumeId)
+  const [activeStep, setActiveStep] = useState(resumeId ? 1 : 0)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [nodes, setNodes] = useState<DraftNode[]>([])
-  const [connections, setConnections] = useState<DraftConnection[]>([])
-  const [uploading, setUploading] = useState(false)
   const [credentials, setCredentials] = useState<CreatedAgent | null>(null)
-  const nextNodeId = useRef(0)
-  const create = useAction()
+  const [saving, setSaving] = useState(false)
+  const mutationRunning = useRef(false)
+  const action = useAction()
+  const endpoint = agentId ? '/agents/' + encodeURIComponent(agentId) : null
+  const resume = useResource<Agent>(
+    resumeId ? '/agents/' + encodeURIComponent(resumeId) : null,
+  )
+  const draftConfirmed = !resumeId || resume.data?.status === 'DRAFT'
+  const topology = useResource<DraftTopology>(
+    activeStep === 1 && draftConfirmed && endpoint ? endpoint + '/nodes' : null,
+  )
+  const busy = saving || action.busy
   const finish = () => navigate(agentList)
 
-  function provision() {
-    if (quotaFull || uploading || !nodes.length) return
-    const indexById = new Map(nodes.map((node, index) => [node.id, index]))
-    void create.run(async () => {
-      const result = await api<CreatedAgent>('/agents', 'POST', {
-        name: name.trim(),
-        ...(description.trim() && { description: description.trim() }),
-        paths: nodes.map(({ path }) => path),
-        connections: connections.map(({ source, target }) => ({
-          source: indexById.get(source),
-          target: indexById.get(target),
-        })),
-      })
-      if (!result?.agentId || !result.apiKey || !result.managedNodes?.length) {
-        throw new Error(t('agents.the_server_did_not_confirm_the'))
+  function createDraft() {
+    if (agentId) {
+      setActiveStep(1)
+      return
+    }
+    if (quotaFull || !name.trim()) return
+    void action.run(async () => {
+      try {
+        const draft = await api<{ agentId: string }>('/agents', 'POST', {
+          name: name.trim(),
+          ...(description.trim() && { description: description.trim() }),
+        })
+        setAgentId(draft.agentId)
+        setActiveStep(1)
+        onCreated()
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
+          throw new Error(t('agents.wizard_duplicate_name'))
+        }
+        throw error
       }
+    })
+  }
+
+  async function saveTopology(
+    path: string,
+    method: 'POST' | 'DELETE',
+    data?: unknown,
+  ) {
+    if (!endpoint || mutationRunning.current) return
+    mutationRunning.current = true
+    setSaving(true)
+    try {
+      await api(endpoint + path, method, await data)
+      topology.reload()
+    } finally {
+      mutationRunning.current = false
+      setSaving(false)
+    }
+  }
+
+  function activate() {
+    if (
+      !endpoint ||
+      topology.loading ||
+      !topology.data?.nodes.length ||
+      mutationRunning.current
+    )
+      return
+    void action.run(async () => {
+      const result = await api<CreatedAgent>(endpoint + '/status', 'PUT', {
+        status: 'WAITING_FOR_DATA',
+      })
+      if (!result?.agentId || !result.apiKey)
+        throw new Error(t('agents.the_server_did_not_confirm_the'))
       setCredentials(result)
       setActiveStep(2)
       onCreated()
+    })
+  }
+
+  function cancel() {
+    if (!endpoint) {
+      finish()
+      return
+    }
+    void action.run(async () => {
+      try {
+        await api(endpoint, 'DELETE')
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 404)) throw error
+      }
+      onCreated()
+      finish()
     })
   }
 
@@ -75,8 +143,8 @@ export default function CreateAgentWizard({
         startIcon={<ArrowBack />}
         color="inherit"
         onClick={finish}
-        disabled={create.busy}
-        sx={{ alignSelf: 'flex-start' }}
+        disabled={busy}
+        sx={{ ...actionSx, alignSelf: 'flex-start' }}
       >
         {t('agents.wizard_back_to_agents')}
       </Button>
@@ -93,14 +161,14 @@ export default function CreateAgentWizard({
           </Step>
         ))}
       </Stepper>
-      {quotaFull && !credentials && (
+      {quotaFull && !agentId && (
         <Alert
           severity="warning"
           action={
             <Button
               size="small"
               color="inherit"
-              disabled={create.busy}
+              disabled={busy}
               onClick={() => navigate('/console/billing')}
             >
               {t('agents.view_plans')}
@@ -110,96 +178,159 @@ export default function CreateAgentWizard({
           {t('agents.wizard_quota_full')}
         </Alert>
       )}
-      <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 } }}>
-        {activeStep === 0 && (
-          <Stack
-            component="form"
-            spacing={2}
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (name.trim()) setActiveStep(1)
-            }}
-          >
-            <TextField
-              size="small"
-              required
-              autoFocus
-              label={t('agents.wizard_name')}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              slotProps={{ htmlInput: { maxLength: 100 } }}
-            />
-            <TextField
-              size="small"
-              multiline
-              minRows={3}
-              label={t('agents.wizard_description')}
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              slotProps={{ htmlInput: { maxLength: 500 } }}
-            />
-            <Button
-              size="small"
-              variant="contained"
-              type="submit"
-              disabled={!name.trim()}
-              sx={{ alignSelf: 'flex-end' }}
-            >
-              {t('agents.wizard_next')}
-            </Button>
-          </Stack>
-        )}
-        {activeStep === 1 && (
-          <Stack spacing={2}>
-            <StepTopology
-              nodes={nodes}
-              connections={connections}
-              disabled={create.busy}
-              uploading={uploading}
-              onUploading={setUploading}
-              onAddNode={(path) => {
-                const id = nextNodeId.current++
-                setNodes((current) => [...current, { id, path }])
-              }}
-              onRemoveNode={(id) => {
-                setNodes((current) => current.filter((node) => node.id !== id))
-                setConnections((current) =>
-                  current.filter(
-                    (edge) => edge.source !== id && edge.target !== id,
-                  ),
-                )
-              }}
-              onConnectionsChange={setConnections}
-            />
-            {create.error && <Alert severity="error">{create.error}</Alert>}
-            <Stack
-              direction="row"
-              spacing={1}
-              sx={{ justifyContent: 'flex-end' }}
-            >
-              <Button
-                size="small"
-                disabled={create.busy}
-                onClick={() => setActiveStep(0)}
+      {resumeId && !draftConfirmed && (
+        <Alert severity={resume.loading ? 'info' : 'error'}>
+          {resume.loading
+            ? t('console.loading_page')
+            : resume.error || t('agents.wizard_draft_unavailable')}
+        </Alert>
+      )}
+      {draftConfirmed && (
+        <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 } }}>
+          <Stack spacing={2} useFlexGap>
+            {action.error && <Alert severity="error">{action.error}</Alert>}
+            {activeStep === 0 && (
+              <Stack
+                component="form"
+                id="agent-basics"
+                spacing={2}
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  createDraft()
+                }}
               >
-                {t('agents.wizard_back')}
-              </Button>
-              <Button
-                size="small"
-                variant="contained"
-                loading={create.busy}
-                disabled={quotaFull || uploading || nodes.length === 0}
-                onClick={provision}
+                <TextField
+                  size="small"
+                  required
+                  autoFocus
+                  label={t('agents.wizard_name')}
+                  value={resume.data?.name ?? name}
+                  onChange={(event) => setName(event.target.value)}
+                  disabled={!!agentId || busy}
+                  slotProps={{ htmlInput: { maxLength: 100 } }}
+                />
+                <TextField
+                  size="small"
+                  multiline
+                  minRows={3}
+                  label={t('agents.wizard_description')}
+                  value={resume.data?.description ?? description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  disabled={!!agentId || busy}
+                  slotProps={{ htmlInput: { maxLength: 500 } }}
+                />
+              </Stack>
+            )}
+            {activeStep === 1 && (
+              <>
+                {topology.error && (
+                  <Alert
+                    severity="error"
+                    action={
+                      <Button
+                        size="small"
+                        color="inherit"
+                        onClick={topology.reload}
+                      >
+                        {t('common.refresh')}
+                      </Button>
+                    }
+                  >
+                    {topology.error}
+                  </Alert>
+                )}
+                {topology.data ? (
+                  <StepTopology
+                    nodes={topology.data.nodes}
+                    connections={topology.data.connections}
+                    disabled={busy || topology.loading || !!topology.error}
+                    onAddNode={(path, name) =>
+                      saveTopology(
+                        '/nodes',
+                        'POST',
+                        Promise.resolve(path).then((resolved) => ({
+                          path: resolved,
+                          name,
+                        })),
+                      )
+                    }
+                    onRemoveNode={(nodeId) =>
+                      saveTopology(
+                        '/nodes/' + encodeURIComponent(nodeId),
+                        'DELETE',
+                      )
+                    }
+                    onAddConnection={(edge) =>
+                      saveTopology('/connections', 'POST', edge)
+                    }
+                    onRemoveConnection={(edge) =>
+                      saveTopology('/connections', 'DELETE', edge)
+                    }
+                  />
+                ) : (
+                  topology.loading && (
+                    <Typography role="status">
+                      {t('console.loading_page')}
+                    </Typography>
+                  )
+                )}
+              </>
+            )}
+            {activeStep === 2 && credentials && (
+              <StepDeploy credentials={credentials} onDone={finish} />
+            )}
+            {activeStep === 1 && <Divider sx={{ my: 1 }} />}
+            {activeStep < 2 && (
+              <Stack
+                direction="row"
+                spacing={1}
+                useFlexGap
+                sx={{
+                  justifyContent: activeStep === 1 ? 'flex-start' : 'flex-end',
+                }}
               >
-                {t('agents.wizard_next')}
-              </Button>
-            </Stack>
+                <Button
+                  size="small"
+                  disabled={busy}
+                  onClick={cancel}
+                  sx={actionSx}
+                >
+                  {t('agents.wizard_cancel')}
+                </Button>
+                {activeStep === 1 && (
+                  <Button
+                    size="small"
+                    disabled={busy}
+                    onClick={() => setActiveStep(0)}
+                    sx={actionSx}
+                  >
+                    {t('agents.wizard_back')}
+                  </Button>
+                )}
+                <Button
+                  size="small"
+                  variant="contained"
+                  loading={action.busy}
+                  sx={activeStep === 1 ? { ...actionSx, ml: 'auto' } : actionSx}
+                  type={activeStep === 0 ? 'submit' : 'button'}
+                  form={activeStep === 0 ? 'agent-basics' : undefined}
+                  disabled={
+                    busy ||
+                    (activeStep === 0
+                      ? !agentId && (quotaFull || !name.trim())
+                      : topology.loading ||
+                        !!topology.error ||
+                        !topology.data?.nodes.length)
+                  }
+                  onClick={activeStep === 1 ? activate : undefined}
+                >
+                  {t('agents.wizard_next')}
+                </Button>
+              </Stack>
+            )}
           </Stack>
-        )}
-        {activeStep === 2 && credentials && (
-          <StepDeploy credentials={credentials} onDone={finish} />
-        )}
-      </Paper>
+        </Paper>
+      )}
     </Stack>
   )
 }

@@ -23,8 +23,10 @@ import {
 import Add from '@mui/icons-material/Add'
 import DnsOutlined from '@mui/icons-material/DnsOutlined'
 import HubOutlined from '@mui/icons-material/HubOutlined'
+import MapOutlined from '@mui/icons-material/MapOutlined'
 import PauseCircleOutline from '@mui/icons-material/PauseCircleOutlined'
 import Route from '@mui/icons-material/Route'
+import UploadFileOutlined from '@mui/icons-material/UploadFileOutlined'
 import { formatDate } from '../../../utils/format'
 import { api } from '../../../services/http'
 import type { Profile } from '../../auth/types'
@@ -221,6 +223,7 @@ export function Agents({
             <MenuItem value="">{t('agents.all')}</MenuItem>
             <MenuItem value="ONLINE">{t('ui.routes_registered')}</MenuItem>
             <MenuItem value="OFFLINE">{t('ui.ready')}</MenuItem>
+            <MenuItem value="DRAFT">{t('agents.wizard_draft')}</MenuItem>
             <MenuItem value="PAUSED">{t('ui.pause')}</MenuItem>
             <MenuItem value="REVOKED">{t('ui.revoked')}</MenuItem>
           </TextField>
@@ -284,10 +287,18 @@ export function Agents({
                       <Button
                         size="small"
                         onClick={() =>
-                          navigate(`/console/agents/${agent.agentId}`)
+                          navigate(
+                            agent.status === 'DRAFT'
+                              ? `/console/agents/create?draft=${encodeURIComponent(agent.agentId)}`
+                              : `/console/agents/${agent.agentId}`,
+                          )
                         }
                       >
-                        {t('agents.details')}
+                        {t(
+                          agent.status === 'DRAFT'
+                            ? 'agents.wizard_continue_draft'
+                            : 'agents.details',
+                        )}
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -334,27 +345,59 @@ export function Agents({
   )
 }
 
-function readRoutes(data: FormData) {
+function readRoutes(raw: string) {
   try {
-    return JSON.parse(field(data, 'route')) as unknown
+    const value: unknown = JSON.parse(raw)
+    return Array.isArray(value) ? { path: value } : value
   } catch {
     throw new Error(i18n.t('agents.enter_the_route_coordinates_as_valid'))
   }
 }
 
-function RouteField() {
+function RouteField({
+  disabled,
+  onUpload,
+}: {
+  disabled: boolean
+  onUpload: (file: File) => void
+}) {
   const { t } = useTranslation()
+  const fileInput = useRef<HTMLInputElement>(null)
 
   return (
-    <TextField
-      name="route"
-      label={t('agents.route_coordinates_json')}
-      multiline
-      minRows={5}
-      placeholder='{"path":[[10.771,106.657],[10.772,106.658]]}'
-      required
-      fullWidth
-    />
+    <>
+      <input
+        type="file"
+        ref={fileInput}
+        accept=".json,application/json"
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (file) onUpload(file)
+        }}
+      />
+      <Button
+        size="small"
+        variant="text"
+        startIcon={<UploadFileOutlined />}
+        sx={{ borderRadius: 1, alignSelf: 'flex-start' }}
+        disabled={disabled}
+        onClick={() => fileInput.current?.click()}
+      >
+        {t('agents.wizard_upload_json')}
+      </Button>
+      <TextField
+        name="route"
+        label={t('agents.route_coordinates_json')}
+        multiline
+        minRows={5}
+        placeholder='{"path":[[10.771,106.657],[10.772,106.658]]}'
+        required
+        disabled={disabled}
+        fullWidth
+      />
+    </>
   )
 }
 
@@ -483,10 +526,10 @@ export function AgentDetail({
   )
   const status = agent.data?.status
   const enabled = status === 'ONLINE' || status === 'OFFLINE'
-  const mutable = Boolean(status && status !== 'REVOKED')
+  const mutable = Boolean(status && status !== 'REVOKED' && status !== 'DRAFT')
   const formEditor = editor === 'map' ? null : editor
   const titles = {
-    register: t('agents.register_device_routes'),
+    register: t('agents.wizard_upload_json'),
     replace: t('agents.replace_node_list'),
   }
 
@@ -631,13 +674,21 @@ export function AgentDetail({
                   <>
                     <Button
                       size="small"
+                      variant="text"
+                      startIcon={<MapOutlined />}
+                      sx={{ borderRadius: 1, mr: { sm: 1 } }}
                       onClick={() => setEditor('map')}
-                      startIcon={<Add />}
                     >
-                      {t('agents.register_routes')}
+                      {t('agents.wizard_select_map')}
                     </Button>
-                    <Button size="small" onClick={() => setEditor('register')}>
-                      {t('agents.route_coordinates_json')}
+                    <Button
+                      size="small"
+                      variant="text"
+                      startIcon={<UploadFileOutlined />}
+                      sx={{ borderRadius: 1 }}
+                      onClick={() => setEditor('register')}
+                    >
+                      {t('agents.wizard_upload_json')}
                     </Button>
                   </>
                 )}
@@ -664,6 +715,18 @@ export function AgentDetail({
                     {nodes.map((node) => (
                       <TableRow key={node._id}>
                         <TableCell>
+                          {detail.data?.nodeAliases?.map(
+                            ({ id, nodeId, name }) =>
+                              nodeId === node._id ? (
+                                <Typography
+                                  key={id}
+                                  variant="body2"
+                                  sx={{ overflowWrap: 'anywhere' }}
+                                >
+                                  {name} <code>{id}</code>
+                                </Typography>
+                              ) : null,
+                          )}
                           <code>{node._id}</code>
                           <span className="table-secondary">
                             {node.h3Cells.length} {t('agents.h3_cells')}
@@ -770,6 +833,7 @@ export function AgentDetail({
           center={
             nodes.find((node) => node.coordinates?.length)?.coordinates?.[0]
           }
+          title={t('agents.wizard_select_map')}
           needsKey={agent.data?.nodeCount === 0}
           onClose={() => setEditor(null)}
           onSave={async (path) => {
@@ -793,7 +857,7 @@ export function AgentDetail({
               const data = submitForm(event)
               void dialog.run(async () => {
                 if (formEditor === 'register') {
-                  await registerRoutes(readRoutes(data))
+                  await registerRoutes(readRoutes(field(data, 'route')))
                 } else {
                   await api(topology + '/nodes', 'PUT', {
                     nodeIds: data.getAll('keepNode'),
@@ -812,7 +876,16 @@ export function AgentDetail({
                   {agent.data?.nodeCount === 0 && (
                     <p>{t('agents.register_routes_to_receive_a_new')}</p>
                   )}
-                  <RouteField />
+                  <RouteField
+                    disabled={dialog.busy}
+                    onUpload={(file) =>
+                      void dialog.run(async () => {
+                        await registerRoutes(readRoutes(await file.text()))
+                        setEditor(null)
+                        reload()
+                      })
+                    }
+                  />
                 </>
               )}
               {formEditor === 'replace' && (

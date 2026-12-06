@@ -1,33 +1,34 @@
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
-import Add from '@mui/icons-material/Add'
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined'
-import FileUploadOutlined from '@mui/icons-material/FileUploadOutlined'
 import MapOutlined from '@mui/icons-material/MapOutlined'
+import TimelineOutlined from '@mui/icons-material/TimelineOutlined'
+import UploadFileOutlined from '@mui/icons-material/UploadFileOutlined'
 import {
   Alert,
+  Box,
   Button,
+  Checkbox,
   Chip,
-  FormControl,
+  FormControlLabel,
   IconButton,
-  InputLabel,
   List,
   ListItem,
-  ListItemIcon,
   ListItemText,
-  Menu,
-  MenuItem,
-  Select,
   Stack,
+  TextField,
   Typography,
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
+import { useAction } from '../../../utils/forms'
+import type { DraftTopology } from '../types'
 import { NodeRegistrationModal } from './NodeRegistrationModal'
+import { TopologyCanvas } from './TopologyCanvas'
 
-export type DraftNode = { id: number; path: [number, number][] }
-export type DraftConnection = { source: number; target: number }
+type Path = [number, number][]
+type Connection = DraftTopology['connections'][number]
 
-function parsePath(raw: string): DraftNode['path'] {
+function parsePath(raw: string): Path {
   const input: unknown = JSON.parse(raw)
   if (!Array.isArray(input)) throw new Error('Expected an array')
 
@@ -62,260 +63,257 @@ export function StepTopology({
   nodes,
   connections,
   disabled,
-  uploading,
-  onUploading,
   onAddNode,
   onRemoveNode,
-  onConnectionsChange,
-}: {
-  nodes: DraftNode[]
-  connections: DraftConnection[]
+  onAddConnection,
+  onRemoveConnection,
+}: DraftTopology & {
   disabled: boolean
-  uploading: boolean
-  onUploading: (pending: boolean) => void
-  onAddNode: (path: DraftNode['path']) => void
-  onRemoveNode: (id: number) => void
-  onConnectionsChange: (connections: DraftConnection[]) => void
+  onAddNode: (path: Path | Promise<Path>, name: string) => Promise<void>
+  onRemoveNode: (id: string) => Promise<void>
+  onAddConnection: (edge: Connection & { twoWay: boolean }) => Promise<void>
+  onRemoveConnection: (edge: Connection) => Promise<void>
 }) {
   const { t } = useTranslation()
-  const id = useId()
   const fileInput = useRef<HTMLInputElement>(null)
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [mapOpen, setMapOpen] = useState(false)
-  const [uploadError, setUploadError] = useState(false)
-  const [source, setSource] = useState<number | ''>('')
-  const [target, setTarget] = useState<number | ''>('')
-  const canConnect =
-    source !== '' &&
-    target !== '' &&
-    source !== target &&
-    connections.length < 2000 &&
-    !connections.some(
-      (edge) => edge.source === source && edge.target === target,
-    )
-  const label = (nodeId: number) =>
-    t('agents.wizard_node', { number: nodeId + 1 })
+  const [name, setName] = useState('')
+  const [twoWay, setTwoWay] = useState(false)
+  const action = useAction()
+  const busy = disabled || action.busy
+  const nodeById = new Map(nodes.map((node) => [node.nodeId, node]))
+  const label = (nodeId: string) => {
+    const node = nodeById.get(nodeId)
+    return node ? `${node.name} (${node.id})` : nodeId
+  }
 
-  async function upload(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0]
-    event.currentTarget.value = ''
-    if (!file) return
-    onUploading(true)
-    setUploadError(false)
+  async function addNode(path: Path | Promise<Path>) {
+    await onAddNode(path, name.trim())
+    setName('')
+  }
+
+  async function connect(edge: Connection) {
+    const hasEdge = (source: string, target: string) =>
+      connections.some(
+        (item) => item.source === source && item.target === target,
+      )
+    return Boolean(
+      await action.run(async () => {
+        if (
+          hasEdge(edge.source, edge.target) &&
+          (!twoWay || hasEdge(edge.target, edge.source))
+        ) {
+          throw new Error(t('agents.topology_link_exists'))
+        }
+        await onAddConnection({ ...edge, twoWay })
+        return true
+      }),
+    )
+  }
+
+  async function readFile(file: File) {
     try {
-      if (file.size > 1024 * 1024) throw new Error('File exceeds size limit')
-      onAddNode(parsePath(await file.text()))
+      if (file.size > 1024 * 1024) throw new Error()
+      return parsePath(await file.text())
     } catch {
-      setUploadError(true)
-    } finally {
-      onUploading(false)
+      throw new Error(t('agents.wizard_upload_error'))
     }
   }
 
+  function upload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    if (file && name.trim()) void action.run(() => addNode(readFile(file)))
+  }
+
   return (
-    <Stack spacing={2.5}>
-      <Stack spacing={1.25}>
+    <Stack spacing={2}>
+      <Stack
+        direction="row"
+        spacing={1.5}
+        useFlexGap
+        sx={{
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <Box sx={{ flexShrink: 0 }}>
+          <Typography component="h2" variant="h6" sx={{ fontWeight: 650 }}>
+            {t('agents.routes_and_nodes')}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {t('agents.topology_node_count', { count: nodes.length })}
+          </Typography>
+        </Box>
         <Stack
           direction="row"
-          sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}
+          useFlexGap
+          sx={{ alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}
         >
-          <Typography component="h2" variant="h6">
-            {t('agents.nodes')}
-          </Typography>
+          <TextField
+            size="small"
+            required
+            label={t('agents.wizard_new_node_name')}
+            value={name}
+            disabled={busy}
+            sx={{ width: { xs: '100%', sm: 230 } }}
+            slotProps={{ htmlInput: { maxLength: 100 } }}
+            onChange={(event) => setName(event.target.value)}
+          />
           <Button
             size="small"
-            variant="outlined"
-            startIcon={<Add />}
-            id={id + '-add-node'}
-            aria-haspopup="menu"
-            aria-expanded={Boolean(anchor)}
-            aria-controls={anchor ? id + '-node-menu' : undefined}
-            onClick={(event) => setAnchor(event.currentTarget)}
-            disabled={disabled || uploading}
+            variant="text"
+            startIcon={<MapOutlined />}
+            sx={{ borderRadius: 1, mr: { sm: 1 } }}
+            disabled={busy || !name.trim()}
+            onClick={() => setMapOpen(true)}
           >
-            {t('agents.wizard_add_node')}
+            {t('agents.wizard_select_map')}
+          </Button>
+          <Button
+            size="small"
+            variant="text"
+            startIcon={<UploadFileOutlined />}
+            sx={{ borderRadius: 1 }}
+            disabled={busy || !name.trim()}
+            onClick={() => fileInput.current?.click()}
+          >
+            {t('agents.wizard_upload_json')}
           </Button>
         </Stack>
-        <Menu
-          anchorEl={anchor}
-          open={Boolean(anchor)}
-          onClose={() => setAnchor(null)}
-          slotProps={{
-            list: {
-              dense: true,
-              id: id + '-node-menu',
-              'aria-labelledby': id + '-add-node',
-            },
+      </Stack>
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={upload}
+      />
+      {action.error && <Alert severity="error">{action.error}</Alert>}
+      {nodes.length ? (
+        <TopologyCanvas
+          nodes={nodes}
+          connections={connections}
+          disabled={busy}
+          onConnect={connect}
+        />
+      ) : (
+        <Stack
+          spacing={0.75}
+          sx={{
+            minHeight: 300,
+            p: 3,
+            alignItems: 'center',
+            justifyContent: 'center',
+            textAlign: 'center',
+            border: 1,
+            borderStyle: 'dashed',
+            borderColor: 'divider',
+            borderRadius: 2,
+            bgcolor: 'action.hover',
           }}
         >
-          <MenuItem
-            onClick={() => {
-              setAnchor(null)
-              fileInput.current?.click()
-            }}
+          <TimelineOutlined sx={{ fontSize: 38, color: 'text.disabled' }} />
+          <Typography
+            component="h3"
+            variant="subtitle1"
+            sx={{ fontWeight: 650 }}
           >
-            <ListItemIcon>
-              <FileUploadOutlined fontSize="small" />
-            </ListItemIcon>
-            {t('agents.wizard_upload_json')}
-          </MenuItem>
-          <MenuItem
-            onClick={() => {
-              setAnchor(null)
-              setMapOpen(true)
-            }}
-          >
-            <ListItemIcon>
-              <MapOutlined fontSize="small" />
-            </ListItemIcon>
-            {t('agents.wizard_select_map')}
-          </MenuItem>
-        </Menu>
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".json,application/json"
-          hidden
-          onChange={(event) => void upload(event)}
-        />
-        {uploadError && (
-          <Alert severity="error">{t('agents.wizard_upload_error')}</Alert>
-        )}
-        {nodes.length ? (
-          <List dense disablePadding>
-            {nodes.map((node) => (
-              <ListItem
-                key={node.id}
-                divider
-                disableGutters
-                secondaryAction={
-                  <IconButton
-                    size="small"
-                    disabled={disabled}
-                    aria-label={t('agents.wizard_remove_node', {
-                      node: label(node.id),
-                    })}
-                    onClick={() => {
-                      if (source === node.id) setSource('')
-                      if (target === node.id) setTarget('')
-                      onRemoveNode(node.id)
-                    }}
-                  >
-                    <DeleteOutlined fontSize="small" />
-                  </IconButton>
-                }
-              >
-                <ListItemText
-                  primary={label(node.id)}
-                  secondary={t('agents.wizard_point_count', {
-                    count: node.path.length,
-                  })}
-                />
-              </ListItem>
-            ))}
-          </List>
-        ) : (
-          <Typography variant="body2" color="text.secondary">
-            {t('agents.wizard_nodes_required')}
-          </Typography>
-        )}
-      </Stack>
-      {nodes.length >= 2 && (
-        <Stack spacing={1.25}>
-          <Typography component="h2" variant="h6">
-            {t('agents.wizard_connections')}
+            {t('agents.topology_empty')}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            {t('agents.wizard_connections_hint')}
+            {t('agents.topology_empty_hint')}
           </Typography>
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1}
-            sx={{ alignItems: { sm: 'center' } }}
-          >
-            <FormControl size="small" sx={{ flex: 1 }} disabled={disabled}>
-              <InputLabel id={id + '-source'}>
-                {t('agents.wizard_source')}
-              </InputLabel>
-              <Select
-                labelId={id + '-source'}
-                label={t('agents.wizard_source')}
-                value={source}
-                onChange={(event) => setSource(Number(event.target.value))}
-              >
-                {nodes.map((node) => (
-                  <MenuItem
-                    key={node.id}
-                    value={node.id}
-                    disabled={node.id === target}
-                  >
-                    {label(node.id)}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            <FormControl size="small" sx={{ flex: 1 }} disabled={disabled}>
-              <InputLabel id={id + '-target'}>
-                {t('agents.wizard_target')}
-              </InputLabel>
-              <Select
-                labelId={id + '-target'}
-                label={t('agents.wizard_target')}
-                value={target}
-                onChange={(event) => setTarget(Number(event.target.value))}
-              >
-                {nodes.map((node) => (
-                  <MenuItem
-                    key={node.id}
-                    value={node.id}
-                    disabled={node.id === source}
-                  >
-                    {label(node.id)}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<Add />}
-              disabled={disabled || !canConnect}
-              onClick={() => {
-                if (!canConnect) return
-                onConnectionsChange([...connections, { source, target }])
-                setSource('')
-                setTarget('')
-              }}
-            >
-              {t('agents.wizard_add_connection')}
-            </Button>
-          </Stack>
-          <Stack
-            direction="row"
-            useFlexGap
-            sx={{ flexWrap: 'wrap', gap: 0.75 }}
-          >
-            {connections.map((edge, index) => (
-              <Chip
-                key={`${edge.source}:${edge.target}`}
-                size="small"
-                disabled={disabled}
-                label={`${label(edge.source)} → ${label(edge.target)}`}
-                onDelete={() =>
-                  onConnectionsChange(connections.filter((_, i) => i !== index))
-                }
-              />
-            ))}
-          </Stack>
         </Stack>
+      )}
+      {nodes.length >= 2 && (
+        <Box>
+          <FormControlLabel
+            label={t('agents.wizard_two_way')}
+            slotProps={{ typography: { variant: 'body2' } }}
+            control={
+              <Checkbox
+                size="small"
+                checked={twoWay}
+                disabled={busy}
+                onChange={(event) => setTwoWay(event.target.checked)}
+              />
+            }
+          />
+          {connections.length > 0 && (
+            <Stack
+              direction="row"
+              useFlexGap
+              sx={{ flexWrap: 'wrap', gap: 0.75 }}
+              aria-label={t('agents.wizard_connections')}
+            >
+              {connections.map((edge) => (
+                <Chip
+                  key={edge.source + ':' + edge.target}
+                  size="small"
+                  disabled={busy}
+                  label={`${label(edge.source)} → ${label(edge.target)}`}
+                  sx={{ maxWidth: '100%' }}
+                  onDelete={() =>
+                    void action.run(() => onRemoveConnection(edge))
+                  }
+                />
+              ))}
+            </Stack>
+          )}
+        </Box>
+      )}
+      {nodes.length > 0 && (
+        <List dense disablePadding aria-label={t('agents.routes_and_nodes')}>
+          {nodes.map((node) => (
+            <ListItem
+              key={node.nodeId}
+              divider
+              disableGutters
+              secondaryAction={
+                <IconButton
+                  size="small"
+                  disabled={busy}
+                  aria-label={t('agents.wizard_remove_node', {
+                    node: label(node.nodeId),
+                  })}
+                  onClick={() =>
+                    void action.run(() => onRemoveNode(node.nodeId))
+                  }
+                >
+                  <DeleteOutlined fontSize="small" />
+                </IconButton>
+              }
+            >
+              <ListItemText
+                primary={node.name}
+                secondary={node.id}
+                sx={{ overflowWrap: 'anywhere' }}
+              />
+              {node.matched !== undefined && (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  color={node.matched ? 'info' : 'success'}
+                  label={t(
+                    node.matched
+                      ? 'agents.wizard_node_matched'
+                      : 'agents.wizard_node_new',
+                  )}
+                  sx={{ flexShrink: 0, ml: 1, mr: 0.5 }}
+                />
+              )}
+            </ListItem>
+          ))}
+        </List>
       )}
       {mapOpen && (
         <NodeRegistrationModal
           title={t('agents.wizard_select_map')}
           confirmLabel={t('agents.wizard_add_node')}
-          center={nodes.at(-1)?.path[0]}
           onClose={() => setMapOpen(false)}
-          onSave={async (path) => onAddNode(path)}
+          onSave={addNode}
         />
       )}
     </Stack>

@@ -11,7 +11,7 @@ import {
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../services/http'
-import type { Agent, AgentCredentials } from '../types'
+import type { AgentCredentials, AgentStatus } from '../types'
 
 export type CreatedAgent = AgentCredentials & { managedNodes: string[] }
 
@@ -23,7 +23,7 @@ export function StepDeploy({
   onDone: () => void
 }) {
   const { t } = useTranslation()
-  const { agentId, apiKey, managedNodes } = credentials
+  const { agentId, apiKey } = credentials
   const [connected, setConnected] = useState(false)
   const [checkFailed, setCheckFailed] = useState(false)
 
@@ -34,8 +34,8 @@ export function StepDeploy({
       if (inFlight) return
       inFlight = true
       try {
-        const agent = await api<Agent>(
-          `/agents/${encodeURIComponent(agentId)}`,
+        const agent = await api<{ status: AgentStatus | 'WAITING_FOR_DATA' }>(
+          `/agents/${encodeURIComponent(agentId)}/status`,
           'GET',
           undefined,
           {
@@ -44,10 +44,7 @@ export function StepDeploy({
         )
         if (controller.signal.aborted) return
         setCheckFailed(false)
-        if (
-          agent.health.status === 'HEALTHY' ||
-          agent.health.nodes?.some((node) => node.status === 'HEALTHY')
-        ) {
+        if (agent.status === 'ONLINE') {
           window.clearInterval(timer)
           setConnected(true)
         }
@@ -66,7 +63,11 @@ export function StepDeploy({
   }, [agentId])
 
   function downloadConfig() {
-    const config = JSON.stringify({ agentId, apiKey, managedNodes }, null, 2)
+    const config = JSON.stringify(
+      { serverUrl: window.location.origin, agentId, apiKey },
+      null,
+      2,
+    )
     const href = URL.createObjectURL(
       new Blob([config + '\n'], { type: 'application/json' }),
     )
