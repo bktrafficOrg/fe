@@ -111,6 +111,7 @@ export function Confirm({
   onConfirm,
   disabled,
   confirmEmail,
+  tabIndex,
 }: {
   title: string
   children: ReactNode
@@ -119,6 +120,7 @@ export function Confirm({
   onConfirm: () => void | Promise<unknown>
   disabled?: boolean
   confirmEmail?: string
+  tabIndex?: number
 }) {
   const { t } = useTranslation()
 
@@ -131,6 +133,7 @@ export function Confirm({
     <>
       <Button
         size="small"
+        tabIndex={tabIndex}
         disabled={disabled}
         variant="outlined"
         color={danger ? 'error' : 'inherit'}

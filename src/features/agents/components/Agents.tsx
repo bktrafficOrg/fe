@@ -10,6 +10,7 @@ import {
   DialogContent,
   DialogTitle,
   MenuItem,
+  Grid,
   Paper,
   Stack,
   TextField,
@@ -21,10 +22,9 @@ import {
   Typography,
 } from '@mui/material'
 import Add from '@mui/icons-material/Add'
-import DnsOutlined from '@mui/icons-material/DnsOutlined'
-import HubOutlined from '@mui/icons-material/HubOutlined'
+import { DataGrid } from '@mui/x-data-grid'
+import type { GridColDef } from '@mui/x-data-grid'
 import MapOutlined from '@mui/icons-material/MapOutlined'
-import PauseCircleOutline from '@mui/icons-material/PauseCircleOutlined'
 import Route from '@mui/icons-material/Route'
 import UploadFileOutlined from '@mui/icons-material/UploadFileOutlined'
 import { formatDate } from '../../../utils/format'
@@ -38,7 +38,6 @@ import type {
   RoadNode,
 } from '../types'
 import { useList, useResource } from '../../../hooks/useApi'
-import { ConsoleStat } from '../../../components/ConsoleStat'
 import {
   Badge,
   Confirm,
@@ -47,7 +46,11 @@ import {
   ErrorNote,
 } from '../../../components/ui'
 import { field, submitForm, useAction } from '../../../utils/forms'
+import { AgentHealthDonut } from './AgentHealthDonut'
+import type { FleetStats, HealthCounts } from './AgentHealthDonut'
 import { NodeRegistrationModal } from './NodeRegistrationModal'
+
+const agentRowId = (agent: Agent) => agent.agentId
 
 export function Agents({
   profile,
@@ -61,15 +64,20 @@ export function Agents({
   refreshStats: () => void
 }) {
   const { t } = useTranslation()
-
+  const admin = profile.role === 'ADMIN'
   const quota = stats?.maxAgentsAllowed ?? profile.maxAgentsAllowed
   const list = useList<Agent>('/agents', 'agents', 'after', 30_000)
+  const health = useResource<HealthCounts>(
+    admin ? null : '/agents/health',
+    30_000,
+  )
+  const fleet = useResource<FleetStats>(
+    admin ? '/admin/stats/topology' : null,
+    30_000,
+  )
+  const aggregate = admin ? fleet : health
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('')
-  const enabled = list.items.filter((agent) =>
-    ['ONLINE', 'OFFLINE'].includes(agent.status),
-  ).length
-  const paused = list.items.filter((agent) => agent.status === 'PAUSED').length
   const value = search.trim().toLowerCase()
   const shown = list.items.filter(
     (agent) =>
@@ -78,48 +86,153 @@ export function Agents({
         agent.agentId.includes(value) ||
         agent.name?.toLowerCase().includes(value)),
   )
-
-  return (
-    <>
-      <Stack
-        direction={{ xs: 'column', md: 'row' }}
-        sx={{
-          alignItems: { xs: 'flex-start', md: 'center' },
-          justifyContent: 'space-between',
-          gap: 1.5,
-          mb: 3,
-        }}
-      >
-        <Stack spacing={0.5}>
+  const columns: GridColDef<Agent>[] = [
+    {
+      field: 'name',
+      headerName: t('ui.agent_id'),
+      minWidth: 220,
+      flex: 1,
+      renderCell: ({ row }) => (
+        <Stack sx={{ justifyContent: 'center', height: '100%', minWidth: 0 }}>
+          {row.name && (
+            <Typography
+              variant="body1"
+              noWrap
+              sx={{ fontWeight: 700 }}
+            >
+              {row.name}
+            </Typography>
+          )}
           <Typography
-            variant="overline"
-            color="primary.main"
-            sx={{ fontWeight: 700, lineHeight: 1.4 }}
+            component="code"
+            variant="inherit"
+            noWrap
+            title={row.agentId}
           >
-            {t('agents.device_operations')}
-          </Typography>
-          <Typography component="h1" variant="h4" sx={{ fontWeight: 700 }}>
-            {t('agents.my_agents')}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {t('agents.issue_keys_for_edge_devices_and')}
+            {row.agentId}
           </Typography>
         </Stack>
+      ),
+    },
+    {
+      field: 'status',
+      headerName: t('common.status'),
+      width: 129,
+      renderCell: ({ row }) => <Badge status={row.status} />,
+    },
+    {
+      field: 'health',
+      headerName: t('agents.signal'),
+      width: 150,
+      valueGetter: (_, row) => row.health?.status,
+      renderCell: ({ row }) =>
+        row.health ? (
+          <Stack
+            sx={{
+              justifyContent: 'center',
+              alignItems: 'flex-start',
+              height: '100%',
+            }}
+          >
+            <Badge status={row.health.status} />
+            {row.health.lastSubmissionAt && (
+              <Typography variant="inherit" color="text.secondary" noWrap>
+                {formatDate(row.health.lastSubmissionAt)}
+              </Typography>
+            )}
+          </Stack>
+        ) : (
+          '—'
+        ),
+    },
+    {
+      field: 'nodeCount',
+      headerName: t('agents.nodes'),
+      width: 75,
+      type: 'number',
+    },
+    {
+      field: 'actions',
+      headerName: t('common.actions'),
+      width: 115,
+      sortable: false,
+      filterable: false,
+      renderCell: ({ row, hasFocus }) => (
         <Button
           size="small"
-          startIcon={<Add />}
-          variant="contained"
-          onClick={() => navigate('/console/agents/create')}
-          sx={{ flexShrink: 0 }}
+          tabIndex={hasFocus ? 0 : -1}
+          onClick={() => {
+            const id = encodeURIComponent(row.agentId)
+            navigate(
+              admin
+                ? `/console/admin/agents/${id}`
+                : row.status === 'DRAFT'
+                  ? `/console/agents/create?draft=${id}`
+                  : `/console/agents/${id}`,
+            )
+          }}
         >
-          {t('agents.create_agent')}
+          {t(
+            !admin && row.status === 'DRAFT'
+              ? 'agents.wizard_continue_draft'
+              : 'agents.details',
+          )}
         </Button>
-      </Stack>
+      ),
+    },
+  ]
+
+  return (
+    <Stack spacing={1.5}>
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: admin ? 'row' : { xs: 'column', sm: 'row' },
+          alignItems: 'flex-start',
+          justifyContent: 'space-between',
+          gap: admin ? 1 : 2,
+          pb: admin ? 0 : 1.5,
+        }}
+      >
+        <Box>
+          <Typography
+            component="h1"
+            variant="h4"
+            sx={{
+              fontWeight: 700,
+              ...(admin
+                ? {}
+                : { fontSize: { sm: '2.375rem' }, lineHeight: 1.2 }),
+            }}
+          >
+            {t(admin ? 'console.edge_agents' : 'agents.my_agents')}
+          </Typography>
+          {!admin && (
+            <Typography
+              variant="subtitle1"
+              color="text.secondary"
+              sx={{ mt: 0.5 }}
+            >
+              {t('common.agent_quota')} · {stats?.quotaUsed ?? '—'} / {quota}
+            </Typography>
+          )}
+        </Box>
+        {!admin && (
+          <Button
+            size="medium"
+            startIcon={<Add />}
+            variant="contained"
+            onClick={() => navigate('/console/agents/create')}
+            sx={{ flexShrink: 0, minHeight: 46, px: 3, py: 1, borderRadius: 1 }}
+          >
+            {t('agents.create_agent')}
+          </Button>
+        )}
+      </Box>
       <ErrorNote error={list.error} />
-      {quota === 0 && (
+      {!admin && quota === 0 && (
         <Alert
           severity="info"
-          className="notice"
           action={
             <Button size="small" onClick={() => navigate('/console/billing')}>
               {t('agents.view_plans')}
@@ -129,219 +242,126 @@ export function Agents({
           {t('agents.choose_a_plan_to_get_an')}
         </Alert>
       )}
-      <Box
-        component="section"
-        aria-label={
-          list.next
-            ? t('agents.statistics_for_loaded_agents')
-            : t('agents.agent_statistics')
-        }
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-          gap: { xs: 1, sm: 2 },
-          mb: 2,
-        }}
+      <Grid
+        container
+        spacing={{ xs: 1.5, md: 3 }}
+        columns={10}
+        sx={{ alignItems: 'flex-start' }}
       >
-        <ConsoleStat
-          icon={<DnsOutlined />}
-          label={t('common.agent_quota')}
-          value={quota}
-        />
-        <ConsoleStat
-          icon={<HubOutlined />}
-          label={
-            t('agents.allowed_to_connect') +
-            (list.next ? t('agents.loaded') : '')
-          }
-          value={enabled}
-        />
-        <ConsoleStat
-          icon={<PauseCircleOutline />}
-          label={t('agents.paused') + (list.next ? t('agents.loaded') : '')}
-          value={paused}
-        />
-      </Box>
-      <Paper
-        component="section"
-        variant="outlined"
-        aria-labelledby="agent-list-heading"
-        sx={{
-          p: { xs: 2, sm: 2.5 },
-          bgcolor: 'var(--panel)',
-          borderColor: 'var(--line)',
-        }}
-      >
-        <Stack
-          direction="row"
-          sx={{
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 1,
-            mb: 1.5,
-          }}
-        >
-          <Typography
-            component="h2"
-            variant="h6"
-            id="agent-list-heading"
-            sx={{ fontWeight: 700 }}
+        <Grid size={{ xs: 10, md: 8 }} sx={{ minWidth: 0 }}>
+          <Paper
+            component="section"
+            variant="outlined"
+            sx={{ borderRadius: 2, boxShadow: 1, overflow: 'hidden' }}
           >
-            {t('agents.agent_list')}
-          </Typography>
-          <Button
-            size="small"
-            onClick={() => {
-              refreshStats()
-              void list.reload()
-            }}
-            disabled={list.loading}
-          >
-            {t('common.refresh')}
-          </Button>
-        </Stack>
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          useFlexGap
-          sx={{ alignItems: 'center', gap: 1, mb: 2 }}
-        >
-          <TextField
-            size="small"
-            label={t('agents.search_agent_id')}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            sx={{ width: { xs: '100%', sm: 250 }, minWidth: 0 }}
-          />
-          <TextField
-            select
-            size="small"
-            label={t('common.status')}
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-            sx={{ width: { xs: '100%', sm: 160 }, flexShrink: 0 }}
-          >
-            <MenuItem value="">{t('agents.all')}</MenuItem>
-            <MenuItem value="ONLINE">{t('ui.routes_registered')}</MenuItem>
-            <MenuItem value="OFFLINE">{t('ui.ready')}</MenuItem>
-            <MenuItem value="DRAFT">{t('agents.wizard_draft')}</MenuItem>
-            <MenuItem value="PAUSED">{t('ui.pause')}</MenuItem>
-            <MenuItem value="REVOKED">{t('ui.revoked')}</MenuItem>
-          </TextField>
-        </Stack>
-        {list.loading && list.items.length === 0 ? (
-          <Typography
-            role="status"
-            variant="body2"
-            color="text.secondary"
-            sx={{ py: 2 }}
-          >
-            {t('agents.loading_agents')}
-          </Typography>
-        ) : shown.length > 0 ? (
-          <div className="table-wrap">
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>{t('ui.agent_id')}</TableCell>
-
-                  <TableCell>{t('common.status')}</TableCell>
-                  <TableCell>{t('agents.signal')}</TableCell>
-                  <TableCell>{t('agents.nodes')}</TableCell>
-                  <TableCell>
-                    <span className="sr-only">{t('common.actions')}</span>
-                  </TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {shown.map((agent) => (
-                  <TableRow key={agent.agentId}>
-                    <TableCell>
-                      {agent.name && (
-                        <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                          {agent.name}
-                        </Typography>
-                      )}
-                      <code
-                        className={agent.name ? 'table-secondary' : undefined}
-                      >
-                        {agent.agentId}
-                      </code>
-                    </TableCell>
-                    <TableCell>
-                      <Badge status={agent.status} />
-                    </TableCell>
-                    <TableCell>
-                      {agent.health ? (
-                        <Badge status={agent.health.status} />
-                      ) : (
-                        '—'
-                      )}
-                      <span className="table-secondary">
-                        {formatDate(
-                          agent.health?.lastSubmissionAt ?? undefined,
-                        )}
-                      </span>
-                    </TableCell>
-                    <TableCell>{agent.nodeCount}</TableCell>
-                    <TableCell>
-                      <Button
-                        size="small"
-                        onClick={() =>
-                          navigate(
-                            agent.status === 'DRAFT'
-                              ? `/console/agents/create?draft=${encodeURIComponent(agent.agentId)}`
-                              : `/console/agents/${agent.agentId}`,
-                          )
-                        }
-                      >
-                        {t(
-                          agent.status === 'DRAFT'
-                            ? 'agents.wizard_continue_draft'
-                            : 'agents.details',
-                        )}
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        ) : (
-          <Empty
-            sx={{
-              '&.empty': {
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                px: 0,
-                py: { xs: 3, sm: 4 },
-                typography: 'body2',
-              },
-            }}
-            title={
-              list.items.length
-                ? t('agents.no_matching_agents')
-                : t('agents.no_agents_yet')
-            }
-          >
-            {list.items.length
-              ? t('agents.try_another_search_or_status')
-              : t('agents.new_agents_appear_here_after_provisioning')}
-          </Empty>
-        )}
-        {list.next && (
-          <Box sx={{ mt: 1.5 }}>
-            <Button
-              size="small"
-              onClick={() => void list.more()}
-              disabled={list.loading}
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={admin ? 1 : 2}
+              useFlexGap
+              sx={{
+                p: admin ? 1.5 : 2,
+                ...(admin
+                  ? {}
+                  : { alignItems: { xs: 'stretch', sm: 'center' } }),
+              }}
             >
-              {t('agents.load_more_agents')}
-            </Button>
-          </Box>
-        )}
-      </Paper>
-    </>
+              <TextField
+                size={admin ? 'small' : 'medium'}
+                label={t('agents.search_agent_id')}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                sx={{ flex: { sm: '1 1 0' }, minWidth: 0 }}
+              />
+              <TextField
+                select
+                size={admin ? 'small' : 'medium'}
+                label={t('common.status')}
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
+                sx={{ width: { sm: 150 }, flexShrink: 0 }}
+              >
+                <MenuItem value="">{t('agents.all')}</MenuItem>
+                <MenuItem value="ONLINE">{t('ui.routes_registered')}</MenuItem>
+                <MenuItem value="OFFLINE">{t('ui.ready')}</MenuItem>
+                <MenuItem value="DRAFT">{t('agents.wizard_draft')}</MenuItem>
+                <MenuItem value="PAUSED">{t('ui.pause')}</MenuItem>
+                <MenuItem value="REVOKED">{t('ui.revoked')}</MenuItem>
+              </TextField>
+              <Button
+                size={admin ? 'small' : 'medium'}
+                sx={admin ? undefined : { height: 56, px: 2, flexShrink: 0 }}
+                disabled={list.loading}
+                onClick={() => {
+                  refreshStats()
+                  aggregate.reload()
+                  void list.reload()
+                }}
+              >
+                {t('common.refresh')}
+              </Button>
+            </Stack>
+            <Box
+              sx={{
+                height: Math.max(174, 102 + Math.min(shown.length, 9) * 53),
+              }}
+            >
+              <DataGrid
+                rows={shown}
+                columns={columns}
+                getRowId={agentRowId}
+                density="compact"
+                rowHeight={76}
+                disableRowSelectionOnClick
+                loading={list.loading && !list.items.length}
+                initialState={{
+                  pagination: { paginationModel: { pageSize: 10 } },
+                }}
+                pageSizeOptions={[10, 25, 50]}
+                localeText={{
+                  paginationRowsPerPage: t('fl.rows_per_page'),
+                  paginationDisplayedRows: ({ from, to, count }) =>
+                    t('fl.page_range', { from, to, count }),
+                  noRowsLabel: t(
+                    list.items.length
+                      ? 'agents.no_matching_agents'
+                      : 'agents.no_agents_yet',
+                  ),
+                }}
+                sx={{
+                  border: 0,
+                  borderTop: 1,
+                  borderColor: 'divider',
+                  '& .MuiDataGrid-columnHeaderTitle': {
+                    fontSize: '1rem',
+                    fontWeight: 600,
+                  },
+                  '& .MuiDataGrid-cell': { fontSize: '0.95rem' },
+                  '& .MuiDataGrid-cell .badge': { fontSize: '0.875rem' },
+                }}
+              />
+            </Box>
+            {list.next && (
+              <Button
+                size="small"
+                sx={{ m: 1 }}
+                onClick={() => void list.more()}
+                disabled={list.loading}
+              >
+                {t('agents.load_more_agents')}
+              </Button>
+            )}
+          </Paper>
+        </Grid>
+        <Grid size={{ xs: 10, md: 2 }} sx={{ minWidth: 0 }}>
+          <AgentHealthDonut
+            counts={admin ? fleet.data?.health : health.data}
+            fleet={fleet.data}
+            loading={aggregate.loading}
+            error={aggregate.error}
+          />
+        </Grid>
+      </Grid>
+    </Stack>
   )
 }
 
@@ -502,10 +522,12 @@ export function AgentDetail({
   agentId,
   navigate,
   onChanged,
+  readOnly = false,
 }: {
   agentId: string
   navigate: (path: string) => void
   onChanged: () => void
+  readOnly?: boolean
 }) {
   const { t } = useTranslation()
 
@@ -556,7 +578,9 @@ export function AgentDetail({
         <div>
           <Button
             size="small"
-            onClick={() => navigate('/console/agents')}
+            onClick={() =>
+              navigate(readOnly ? '/console/admin/agents' : '/console/agents')
+            }
             sx={{ p: 0, minWidth: 0, color: 'var(--accent)' }}
           >
             {t('agents.agents_agent_details')}
@@ -583,85 +607,89 @@ export function AgentDetail({
       )}
       {agent.data && (
         <>
-          <section className="panel">
-            <div className="panel-heading">
-              <div>
-                <h2>{t('agents.manage_agents')}</h2>
-                <p>
-                  {t('agents.last_data_received')}{' '}
-                  {formatDate(agent.data.health?.lastSubmissionAt ?? undefined)}
-                </p>
+          {!readOnly && (
+            <section className="panel">
+              <div className="panel-heading">
+                <div>
+                  <h2>{t('agents.manage_agents')}</h2>
+                  <p>
+                    {t('agents.last_data_received')}{' '}
+                    {formatDate(
+                      agent.data.health?.lastSubmissionAt ?? undefined,
+                    )}
+                  </p>
+                </div>
               </div>
-            </div>
-            <div className="action-row">
-              {mutable && (
-                <>
+              <div className="action-row">
+                {mutable && (
+                  <>
+                    <Confirm
+                      title={
+                        enabled
+                          ? t('agents.pause_this_agent')
+                          : t('agents.resume_this_agent')
+                      }
+                      confirmLabel={
+                        enabled ? t('ui.pause') : t('agents.resume_agent')
+                      }
+                      disabled={action.busy}
+                      onConfirm={() =>
+                        action.run(
+                          async () => {
+                            await api(endpoint + '/status', 'PUT', {
+                              enabled: !enabled,
+                            })
+                            reload()
+                          },
+                          enabled
+                            ? t('agents.agent_paused')
+                            : t('agents.agent_resumed'),
+                        )
+                      }
+                    >
+                      {enabled
+                        ? t('agents.device_requests_with_its_api_key')
+                        : t('agents.the_device_can_reconnect_using_its')}
+                    </Confirm>
+                  </>
+                )}
+                {mutable && agent.data.nodeCount > 0 && (
                   <Confirm
-                    title={
-                      enabled
-                        ? t('agents.pause_this_agent')
-                        : t('agents.resume_this_agent')
-                    }
-                    confirmLabel={
-                      enabled ? t('ui.pause') : t('agents.resume_agent')
-                    }
+                    title={t('agents.rotate_this_api_key')}
+                    confirmLabel={t('agents.rotate_api_key')}
                     disabled={action.busy}
                     onConfirm={() =>
-                      action.run(
-                        async () => {
-                          await api(endpoint + '/status', 'PUT', {
-                            enabled: !enabled,
-                          })
-                          reload()
-                        },
-                        enabled
-                          ? t('agents.agent_paused')
-                          : t('agents.agent_resumed'),
-                      )
+                      action.run(async () => {
+                        setAgentKey(
+                          await api<AgentCredentials>(
+                            endpoint + '/rotate-key',
+                            'POST',
+                          ),
+                        )
+                      })
                     }
                   >
-                    {enabled
-                      ? t('agents.device_requests_with_its_api_key')
-                      : t('agents.the_device_can_reconnect_using_its')}
+                    {t('agents.the_current_key_will_stop_working')}
                   </Confirm>
-                </>
-              )}
-              {mutable && agent.data.nodeCount > 0 && (
+                )}
                 <Confirm
-                  title={t('agents.rotate_this_api_key')}
-                  confirmLabel={t('agents.rotate_api_key')}
+                  title={t('agents.delete_this_agent')}
+                  confirmLabel={t('agents.delete_agent')}
+                  danger
                   disabled={action.busy}
                   onConfirm={() =>
                     action.run(async () => {
-                      setAgentKey(
-                        await api<AgentCredentials>(
-                          endpoint + '/rotate-key',
-                          'POST',
-                        ),
-                      )
+                      await api(topology, 'DELETE')
+                      onChanged()
+                      navigate('/console/agents')
                     })
                   }
                 >
-                  {t('agents.the_current_key_will_stop_working')}
+                  {t('agents.this_deletes_the_agent_revokes_its')}
                 </Confirm>
-              )}
-              <Confirm
-                title={t('agents.delete_this_agent')}
-                confirmLabel={t('agents.delete_agent')}
-                danger
-                disabled={action.busy}
-                onConfirm={() =>
-                  action.run(async () => {
-                    await api(topology, 'DELETE')
-                    onChanged()
-                    navigate('/console/agents')
-                  })
-                }
-              >
-                {t('agents.this_deletes_the_agent_revokes_its')}
-              </Confirm>
-            </div>
-          </section>
+              </div>
+            </section>
+          )}
           <section className="panel node-panel">
             <div className="panel-heading">
               <div>
@@ -672,7 +700,7 @@ export function AgentDetail({
                 </p>
               </div>
               <div className="action-row compact">
-                {enabled && (
+                {!readOnly && enabled && (
                   <>
                     <Button
                       size="small"
@@ -694,7 +722,7 @@ export function AgentDetail({
                     </Button>
                   </>
                 )}
-                {detail.data && nodes.length > 0 && (
+                {!readOnly && detail.data && nodes.length > 0 && (
                   <Button size="small" onClick={() => setEditor('replace')}>
                     {t('agents.replace_list')}
                   </Button>
@@ -711,7 +739,9 @@ export function AgentDetail({
                       <TableCell>{t('agents.coordinates_lat_lng')}</TableCell>
                       <TableCell>{t('agents.free_flow_speed')}</TableCell>
                       <TableCell>{t('agents.signal')}</TableCell>
-                      <TableCell>{t('common.actions')}</TableCell>
+                      {!readOnly && (
+                        <TableCell>{t('common.actions')}</TableCell>
+                      )}
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -794,9 +824,11 @@ export function AgentDetail({
                               </span>
                             </>
                           )}
-                          <Button size="small" onClick={() => setRoad(node)}>
-                            {t('agents.edit_free_flow_speed')}
-                          </Button>
+                          {!readOnly && (
+                            <Button size="small" onClick={() => setRoad(node)}>
+                              {t('agents.edit_free_flow_speed')}
+                            </Button>
+                          )}
                         </TableCell>
                         <TableCell>
                           {healthByNode.get(node._id) && (
@@ -811,26 +843,28 @@ export function AgentDetail({
                             )}
                           </span>
                         </TableCell>
-                        <TableCell>
-                          <div className="action-row compact">
-                            <Confirm
-                              title={t('agents.remove_this_node')}
-                              confirmLabel={t('agents.remove_node')}
-                              disabled={action.busy}
-                              onConfirm={() =>
-                                action.run(async () => {
-                                  await api(
-                                    topology + '/nodes/' + node._id,
-                                    'DELETE',
-                                  )
-                                  reload()
-                                }, t('agents.node_list_updated'))
-                              }
-                            >
-                              {t('agents.the_node_will_be_deleted_if')}
-                            </Confirm>
-                          </div>
-                        </TableCell>
+                        {!readOnly && (
+                          <TableCell>
+                            <div className="action-row compact">
+                              <Confirm
+                                title={t('agents.remove_this_node')}
+                                confirmLabel={t('agents.remove_node')}
+                                disabled={action.busy}
+                                onConfirm={() =>
+                                  action.run(async () => {
+                                    await api(
+                                      topology + '/nodes/' + node._id,
+                                      'DELETE',
+                                    )
+                                    reload()
+                                  }, t('agents.node_list_updated'))
+                                }
+                              >
+                                {t('agents.the_node_will_be_deleted_if')}
+                              </Confirm>
+                            </div>
+                          </TableCell>
+                        )}
                       </TableRow>
                     ))}
                   </TableBody>

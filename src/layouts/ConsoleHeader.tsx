@@ -32,8 +32,9 @@ export function ConsoleHeader({
       }}
     >
       <Toolbar
-        variant="dense"
         sx={{
+          minHeight: { xs: 72, sm: 72 },
+          alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
           gap: 1,
@@ -41,7 +42,7 @@ export function ConsoleHeader({
           py: 0.5,
         }}
       >
-        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+        <Typography variant="h6" sx={{ fontWeight: 700 }}>
           {t('console.bktraffic_console')}
         </Typography>
         <Stack

@@ -71,21 +71,24 @@ function expire(previousRevision: number | undefined) {
   window.dispatchEvent(new Event('bktraffic:session-expired'))
 }
 
-async function json<T>(
+async function jsonResponse<T>(
   client: AxiosInstance,
   path: string,
   config?: AxiosRequestConfig,
 ) {
   try {
-    const { status, data } = await client.request<T>({ ...config, url: path })
+    const { status, data, headers } = await client.request<T>({
+      ...config,
+      url: path,
+    })
     if (status === 204 || (status === 202 && (data == null || data === '')))
-      return undefined as T
+      return { data: undefined as T, headers }
     if (!data || typeof data !== 'object')
       throw new ApiError(
         0,
         i18n.t('http.the_server_returned_an_unexpected_response'),
       )
-    return data
+    return { data, headers }
   } catch (error) {
     if (!axios.isAxiosError<{ message?: unknown }>(error)) throw error
     const status = error.response?.status ?? 0
@@ -109,6 +112,18 @@ async function json<T>(
           : i18n.t('http.couldn_t_connect_to_the_bktraffic')),
     )
   }
+}
+
+async function json<T>(
+  client: AxiosInstance,
+  path: string,
+  config?: AxiosRequestConfig,
+) {
+  return (await jsonResponse<T>(client, path, config)).data
+}
+
+export function apiResponse<T>(path: string, config?: AxiosRequestConfig) {
+  return jsonResponse<T>(authenticated, path, config)
 }
 
 export async function awaitPendingRefresh() {

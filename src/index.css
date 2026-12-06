@@ -460,14 +460,6 @@ pre,
 .stats {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.topology-stat-cards {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-@media (max-width: 1100px) {
-  .topology-stat-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 .stat,
 .panel,
 .plan-card {
@@ -1039,19 +1031,6 @@ td .MuiButton-root {
 }
 .health-track .status-disconnected {
   background: #c95550;
-}
-.admin-breakdown li {
-  grid-template-columns: minmax(90px, 1fr) minmax(40px, 3fr) auto;
-}
-.admin-breakdown .status-free {
-  background: #4b996d;
-}
-.admin-breakdown .status-plus {
-  background: #b85f39;
-}
-.admin-breakdown strong {
-  text-align: end;
-  font-variant-numeric: tabular-nums;
 }
 
 [data-theme='dark'] {

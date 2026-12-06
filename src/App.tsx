@@ -28,13 +28,19 @@ const aliases: Record<string, string> = {
   '/console/account': '/console/settings',
   '/console/subscriptions': '/console/billing',
   '/console/users': '/console/admin/users',
-  '/console/requests': '/console/admin/approvals',
-  '/console/admin': '/console/admin/dashboard',
-  '/console/admin/requests': '/console/admin/approvals',
-  '/console/admin/subscription-requests': '/console/admin/approvals',
+  '/admin': '/console/admin/fl-servers',
+  '/console/admin': '/console/admin/fl-servers',
+  '/console/admin/dashboard': '/console/admin/fl-servers',
+  '/console/admin/topology-stats': '/console/admin/agents',
 }
 
-const adminHome = '/console/admin/dashboard'
+const approvalsRoutes = new Set([
+  '/console/requests',
+  '/console/admin/requests',
+  '/console/admin/approvals',
+  '/console/admin/subscription-requests',
+])
+const adminHome = '/console/admin/fl-servers'
 
 function locationPath() {
   return window.location.pathname.replace(/\/$/, '') || '/'
@@ -44,7 +50,10 @@ function App() {
   const { t } = useTranslation()
 
   const [rawPath, setPath] = useState(locationPath)
-  const path = aliases[rawPath] ?? rawPath
+  const legacyApprovals = approvalsRoutes.has(rawPath)
+  const path = legacyApprovals
+    ? '/console/admin/users'
+    : (aliases[rawPath] ?? rawPath)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [checked, setChecked] = useState(false)
   const [error, setError] = useState('')
@@ -95,8 +104,11 @@ function App() {
     let active = true
     queueMicrotask(() => {
       if (!active) return
-      if (rawPath !== path) navigate(path + window.location.search, true)
-      else if (inConsole && checked && !profile) {
+      if (rawPath !== path) {
+        const query = new URLSearchParams(window.location.search)
+        if (legacyApprovals) query.set('tab', 'approvals')
+        navigate(query.size ? `${path}?${query}` : path, true)
+      } else if (inConsole && checked && !profile) {
         navigate('/auth/login', true)
       } else if (path === '/auth/login' && profile) {
         takePostLoginRedirect()
@@ -111,7 +123,7 @@ function App() {
     return () => {
       active = false
     }
-  }, [rawPath, path, inConsole, checked, profile, navigate])
+  }, [rawPath, path, legacyApprovals, inConsole, checked, profile, navigate])
 
   useEffect(() => {
     if (!restoreSession) return
@@ -189,7 +201,7 @@ function App() {
           onMap={() => navigate('/')}
         />
       ) : loading ||
-        (inConsole && !profile) ||
+        (inConsole && (!profile || rawPath !== path)) ||
         (path === '/auth/login' && profile) ? (
         <main className="boot">
           <Brand />

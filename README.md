@@ -30,7 +30,10 @@ Trong production, phục vụ `dist/` qua HTTPS và giữ cùng origin cho front
 - `/console/agents` và `/console/agents/:id` — thiết bị, quyền truy cập, sơ đồ và bảng node.
 - `/console/billing` — gói hiện tại, đăng ký, checkout và lịch sử.
 - `/console/settings` — hồ sơ, mật khẩu và xóa tài khoản.
-- `/console/admin/users` và `/console/admin/subscription-requests` — quản trị viên.
+- `/admin` — vào Console và mở Máy chủ FL cho quản trị viên.
+- `/console/admin/users` — danh sách tài khoản, thống kê và tab phê duyệt gói. Liên kết phê duyệt cũ mở trực tiếp tab này.
+- `/console/admin/agents` — danh sách Edge Agent toàn hệ thống, biểu đồ trạng thái và chi tiết node theo agent.
+- `/console/admin/fl-servers` và `/console/admin/fl-servers/:id` — danh sách, cấu hình và lịch sử FL Server. Giao diện gọi `/admin/fl-servers` qua proxy cùng origin. Danh sách và Overview làm mới mỗi 12 giây, dùng ngưỡng heartbeat 3 phút để hiển thị trạng thái kết nối.
 
 ## Quyền trong console
 

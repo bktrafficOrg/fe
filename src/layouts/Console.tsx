@@ -3,10 +3,9 @@ import { lazy, Suspense } from 'react'
 import ArrowBack from '@mui/icons-material/ArrowBack'
 import DashboardOutlined from '@mui/icons-material/DashboardOutlined'
 import DnsOutlined from '@mui/icons-material/DnsOutlined'
-import QueryStatsOutlined from '@mui/icons-material/QueryStatsOutlined'
 import PeopleOutline from '@mui/icons-material/PeopleAltOutlined'
-import PlaylistAddCheck from '@mui/icons-material/PlaylistAddCheck'
 import TerminalOutlined from '@mui/icons-material/TerminalOutlined'
+import HubOutlined from '@mui/icons-material/HubOutlined'
 import { Button } from '@mui/material'
 import type { Profile } from '../features/auth/types'
 import type { AgentStats } from '../features/agents/types'
@@ -26,11 +25,6 @@ const AgentDetail = lazy(() =>
     default: module.AgentDetail,
   })),
 )
-const Requests = lazy(() =>
-  import('../features/admin/components/Requests').then((module) => ({
-    default: module.Requests,
-  })),
-)
 const Subscriptions = lazy(() =>
   import('../features/billing').then((module) => ({
     default: module.Subscriptions,
@@ -39,43 +33,25 @@ const Subscriptions = lazy(() =>
 const Account = lazy(() =>
   import('../features/account').then((module) => ({ default: module.Account })),
 )
-const Users = lazy(() =>
-  import('../features/admin/components/Users').then((module) => ({
-    default: module.Users,
-  })),
+const UserManagement = lazy(
+  () => import('../features/admin/components/UserManagement'),
 )
-
-const AdminDashboard = lazy(() =>
-  import('../features/admin/components/Statistics').then((module) => ({
-    default: module.AdminDashboard,
-  })),
-)
-const TopologyStats = lazy(() =>
-  import('../features/admin/components/Statistics').then((module) => ({
-    default: module.TopologyStats,
-  })),
+const FLServerListPage = lazy(() => import('../features/fl/FLServerListPage'))
+const FLServerDetailPage = lazy(
+  () => import('../features/fl/FLServerDetailPage'),
 )
 
 const adminNav = [
+  { path: '/console/admin/fl-servers', Icon: HubOutlined, label: 'fl.servers' },
   {
-    path: '/console/admin/dashboard',
-    Icon: DashboardOutlined,
-    label: 'admin.dashboard',
-  },
-  {
-    path: '/console/admin/approvals',
-    Icon: PlaylistAddCheck,
-    label: 'admin.approvals',
+    path: '/console/admin/agents',
+    Icon: DnsOutlined,
+    label: 'console.edge_agents',
   },
   {
     path: '/console/admin/users',
     Icon: PeopleOutline,
-    label: 'admin.user_management',
-  },
-  {
-    path: '/console/admin/topology-stats',
-    Icon: QueryStatsOutlined,
-    label: 'admin.topology_stats',
+    label: 'admin.users_and_access',
   },
 ]
 const userNav = [
@@ -107,6 +83,8 @@ export default function Console({
   const admin = profile.role === 'ADMIN'
   const isCreating = path === '/console/agents/create'
   const agentId = /^\/console\/agents\/([^/]+)\/?$/.exec(path)?.[1]
+  const adminAgentId = /^\/console\/admin\/agents\/([^/]+)$/.exec(path)?.[1]
+  const flServerId = /^\/console\/admin\/fl-servers\/([^/]+)$/.exec(path)?.[1]
   const stats = useResource<AgentStats>(admin ? null : '/agents/stats')
   const nav = admin ? adminNav : userNav
   const isBilling = path === '/console/billing'
@@ -225,14 +203,32 @@ export default function Console({
             {path === '/console/settings' ? (
               <Account profile={profile} onProfile={onProfile} onEnd={onEnd} />
             ) : admin ? (
-              path === '/console/admin/approvals' ? (
-                <Requests />
-              ) : path === '/console/admin/users' ? (
-                <Users />
-              ) : path === '/console/admin/topology-stats' ? (
-                <TopologyStats />
-              ) : path === '/console' || path === '/console/admin/dashboard' ? (
-                <AdminDashboard />
+              path === '/console/admin/users' ? (
+                <UserManagement />
+              ) : path === '/console/admin/agents' ? (
+                <Agents
+                  profile={profile}
+                  navigate={navigate}
+                  refreshStats={stats.reload}
+                />
+              ) : adminAgentId ? (
+                <AgentDetail
+                  key={adminAgentId}
+                  agentId={adminAgentId}
+                  navigate={navigate}
+                  onChanged={stats.reload}
+                  readOnly
+                />
+              ) : path === '/console/admin/fl-servers' ? (
+                <FLServerListPage navigate={navigate} />
+              ) : flServerId ? (
+                <FLServerDetailPage
+                  key={flServerId}
+                  serverId={flServerId}
+                  navigate={navigate}
+                />
+              ) : path === '/console' || path === '/console/overview' ? (
+                <FLServerListPage navigate={navigate} />
               ) : path === '/console/agents' ||
                 agentId ||
                 path === '/console/billing' ? (

@@ -1,183 +1,104 @@
-import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Box, LinearProgress, Paper, Stack, Typography } from '@mui/material'
 import PeopleOutline from '@mui/icons-material/PeopleAltOutlined'
 import LayersOutlined from '@mui/icons-material/LayersOutlined'
 import WorkspacePremiumOutlined from '@mui/icons-material/WorkspacePremiumOutlined'
-import DnsOutlined from '@mui/icons-material/DnsOutlined'
-import HubOutlined from '@mui/icons-material/HubOutlined'
-import PowerOutlined from '@mui/icons-material/PowerOutlined'
-import SensorsOutlined from '@mui/icons-material/SensorsOutlined'
-import { Badge, ErrorNote } from '../../../components/ui'
+import { ConsoleStat } from '../../../components/ConsoleStat'
+import { ErrorNote } from '../../../components/ui'
 import { useResource } from '../../../hooks/useApi'
 
-const healthStates = [
-  'HEALTHY',
-  'DISCONNECTED',
-  'DEGRADED',
-  'WAITING',
-  'INACTIVE',
-  'UNCONFIGURED',
-] as const
-
 type UserStats = { totalUsers: number; freeUsers: number; plusUsers: number }
-type TopologyStatsData = {
-  totalAgents: number
-  enabledAgents: number
-  totalNodes: number
-  health: Record<(typeof healthStates)[number], number>
-}
 
-function Stat({
-  icon,
-  label,
-  value,
-}: {
-  icon: ReactNode
-  label: string
-  value?: number
-}) {
-  const { i18n } = useTranslation()
-  const format = new Intl.NumberFormat(i18n.resolvedLanguage)
-  return (
-    <div className="stat">
-      {icon}
-      <span>{label}</span>
-      <strong>{value === undefined ? '—' : format.format(value)}</strong>
-    </div>
-  )
-}
-
-function Breakdown({
-  title,
-  total,
-  rows,
-}: {
-  title: string
-  total: number
-  rows: { id: string; label: ReactNode; count: number }[]
-}) {
-  const { i18n } = useTranslation()
-  const format = new Intl.NumberFormat(i18n.resolvedLanguage)
-  return (
-    <section className="panel settings-card health-chart admin-breakdown">
-      <h2>{title}</h2>
-      <ul>
-        {rows.map(({ id, label, count }) => (
-          <li key={id}>
-            <span>{label}</span>
-            <div className="health-track" aria-hidden="true">
-              <div
-                className={`status-${id.toLowerCase()}`}
-                style={{ width: `${total ? (count * 100) / total : 0}%` }}
-              />
-            </div>
-            <strong>{format.format(count)}</strong>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
-export function AdminDashboard() {
-  const { t } = useTranslation()
+export function UserStatistics() {
+  const { t, i18n } = useTranslation()
   const { data, loading, error } = useResource<UserStats>('/admin/stats/users')
+  const format = new Intl.NumberFormat(i18n.resolvedLanguage)
+  const counts = [
+    {
+      label: t('admin.total_users'),
+      icon: <PeopleOutline />,
+      value: data?.totalUsers,
+    },
+    {
+      label: t('admin.free_users'),
+      icon: <LayersOutlined />,
+      value: data?.freeUsers,
+    },
+    {
+      label: t('admin.plus_users'),
+      icon: <WorkspacePremiumOutlined />,
+      value: data?.plusUsers,
+    },
+  ]
   return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>{t('admin.dashboard')}</h1>
-          <p>{t('admin.dashboard_description')}</p>
-        </div>
-      </div>
+    <Stack spacing={1.25}>
       <ErrorNote error={error} />
-      {loading && <p role="status">{t('console.loading_page')}</p>}
-      <div className="stats">
-        <Stat
-          icon={<PeopleOutline />}
-          label={t('admin.total_users')}
-          value={data?.totalUsers}
-        />
-        <Stat
-          icon={<LayersOutlined />}
-          label={t('admin.free_users')}
-          value={data?.freeUsers}
-        />
-        <Stat
-          icon={<WorkspacePremiumOutlined />}
-          label={t('admin.plus_users')}
-          value={data?.plusUsers}
-        />
-      </div>
+      {loading && <LinearProgress aria-label={t('console.loading_page')} />}
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+          gap: 1,
+        }}
+      >
+        {counts.map(({ label, icon, value }) => (
+          <ConsoleStat
+            key={label}
+            icon={icon}
+            label={label}
+            value={value === undefined ? '—' : format.format(value)}
+          />
+        ))}
+      </Box>
       {data && (
-        <Breakdown
-          title={t('admin.subscription_breakdown')}
-          total={data.totalUsers}
-          rows={[
-            { id: 'free', label: 'FREE', count: data.freeUsers },
-            { id: 'plus', label: 'PLUS', count: data.plusUsers },
-            {
-              id: 'other',
-              label: t('admin.other_users'),
-              count: data.totalUsers - data.freeUsers - data.plusUsers,
-            },
-          ]}
-        />
+        <Paper
+          component="section"
+          variant="outlined"
+          sx={{ p: 1.5, boxShadow: 1, borderRadius: 2 }}
+        >
+          <Typography variant="subtitle2" component="h2" sx={{ mb: 1 }}>
+            {t('admin.subscription_breakdown')}
+          </Typography>
+          <Stack spacing={0.75}>
+            {(
+              [
+                { label: 'FREE', count: data.freeUsers, color: 'success' },
+                { label: 'PLUS', count: data.plusUsers, color: 'primary' },
+                {
+                  label: t('admin.other_users'),
+                  count: Math.max(
+                    0,
+                    data.totalUsers - data.freeUsers - data.plusUsers,
+                  ),
+                  color: 'inherit',
+                },
+              ] as const
+            ).map(({ label, count, color }) => (
+              <Box
+                key={label}
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: 'minmax(68px, 112px) minmax(0, 1fr) 4ch',
+                  alignItems: 'center',
+                  gap: 1,
+                }}
+              >
+                <Typography variant="caption">{label}</Typography>
+                <LinearProgress
+                  aria-label={label}
+                  variant="determinate"
+                  value={data.totalUsers ? (count / data.totalUsers) * 100 : 0}
+                  color={color}
+                  sx={{ height: 6, borderRadius: 1 }}
+                />
+                <Typography variant="caption" align="right">
+                  {format.format(count)}
+                </Typography>
+              </Box>
+            ))}
+          </Stack>
+        </Paper>
       )}
-    </>
-  )
-}
-
-export function TopologyStats() {
-  const { t } = useTranslation()
-  const { data, loading, error } = useResource<TopologyStatsData>(
-    '/admin/stats/topology',
-    30_000,
-  )
-  const reportingAgents = data && data.health.HEALTHY + data.health.DEGRADED
-  return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>{t('admin.topology_stats')}</h1>
-          <p>{t('admin.topology_description')}</p>
-        </div>
-      </div>
-      <ErrorNote error={error} />
-      {loading && <p role="status">{t('console.loading_page')}</p>}
-      <div className="stats topology-stat-cards">
-        <Stat
-          icon={<DnsOutlined />}
-          label={t('admin.total_agents')}
-          value={data?.totalAgents}
-        />
-        <Stat
-          icon={<PowerOutlined />}
-          label={t('admin.enabled_agents')}
-          value={data?.enabledAgents}
-        />
-        <Stat
-          icon={<SensorsOutlined />}
-          label={t('admin.reporting_agents')}
-          value={reportingAgents}
-        />
-        <Stat
-          icon={<HubOutlined />}
-          label={t('admin.total_nodes')}
-          value={data?.totalNodes}
-        />
-      </div>
-      {data && (
-        <Breakdown
-          title={t('dashboard.agent_health')}
-          total={data.totalAgents}
-          rows={healthStates.map((status) => ({
-            id: status,
-            label: <Badge status={status} />,
-            count: data.health[status],
-          }))}
-        />
-      )}
-    </>
+    </Stack>
   )
 }

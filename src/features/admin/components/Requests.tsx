@@ -2,6 +2,9 @@ import { useTranslation } from 'react-i18next'
 import {
   Alert,
   Button,
+  Paper,
+  Stack,
+  Typography,
   Table,
   TableBody,
   TableCell,
@@ -36,22 +39,28 @@ export function Requests() {
   }
   return (
     <>
-      <div className="page-head">
-        <div>
-          <p className="overline">{t('admin.plan_requests')}</p>
-          <h1>{t('admin.approvals')}</h1>
-          <p>{t('admin.review_and_process_plan_requests_from')}</p>
-        </div>
-      </div>
       <ErrorNote error={action.error || list.error} />
       {action.success && (
         <Alert severity="success" className="notice">
           {action.success}
         </Alert>
       )}
-      <section className="panel">
-        <div className="panel-heading">
-          <h2>{t('admin.pending_requests')}</h2>
+      <Paper
+        component="section"
+        variant="outlined"
+        sx={{ p: 1.5, borderRadius: 2, boxShadow: 1 }}
+      >
+        <Stack
+          direction="row"
+          sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1 }}
+        >
+          <Typography
+            variant="subtitle1"
+            component="h2"
+            sx={{ fontWeight: 700 }}
+          >
+            {t('admin.pending_requests')}
+          </Typography>
           <Button
             size="small"
             onClick={() => void list.reload()}
@@ -59,7 +68,7 @@ export function Requests() {
           >
             {t('common.refresh')}
           </Button>
-        </div>
+        </Stack>
         {list.items.length > 0 ? (
           <div className="table-wrap">
             <Table size="small">
@@ -131,6 +140,15 @@ export function Requests() {
           </div>
         ) : (
           <Empty
+            sx={{
+              '&.empty': {
+                display: 'grid',
+                justifyItems: 'center',
+                py: 3,
+                gap: 0.75,
+                '& svg': { opacity: 0.35 },
+              },
+            }}
             title={
               list.loading
                 ? t('admin.loading_requests')
@@ -149,7 +167,7 @@ export function Requests() {
             </Button>
           </div>
         )}
-      </section>
+      </Paper>
     </>
   )
 }
