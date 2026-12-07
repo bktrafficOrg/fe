@@ -4,13 +4,16 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  InputAdornment,
   LinearProgress,
   Slider,
   Stack,
+  TextField,
   Typography,
 } from '@mui/material'
 import { latLngBounds, type LatLng } from 'leaflet'
@@ -26,8 +29,10 @@ import {
 } from '../../map/basemap'
 import { FlyToPlace, PlaceSearch } from '../../map/components/PlaceSearch'
 import type { PlacePosition } from '../../map/hooks/useGeocode'
+import type { NamedRoute } from '../types'
 
 type Position = [number, number]
+type RoadSuggestion = { path: Position[]; freeFlowSpeed?: number }
 
 function isPosition(value: unknown): value is Position {
   if (!Array.isArray(value) || value.length !== 2) return false
@@ -71,6 +76,7 @@ export function NodeRegistrationModal({
   needsKey,
   title,
   confirmLabel,
+  initialSegment,
   onClose,
   onSave,
 }: {
@@ -78,22 +84,42 @@ export function NodeRegistrationModal({
   needsKey?: boolean
   title?: string
   confirmLabel?: string
+  initialSegment?: {
+    path: Position[]
+    nodeName?: string
+    freeFlowSpeed?: number | null
+  }
   onClose: () => void
-  onSave: (path: Position[]) => Promise<void>
+  onSave: (segment: NamedRoute & { freeFlowSpeed: number }) => Promise<void>
 }) {
   const { t } = useTranslation()
   const basemap = useBasemap()
   const titleId = useId()
+  const speedLabelId = useId()
+  const speedDescriptionId = useId()
   const request = useRef<AbortController | null>(null)
-  const [originalPolyline, setOriginalPolyline] = useState<Position[]>([])
+  const initialPath = initialSegment?.path ?? []
+  const [originalPolyline, setOriginalPolyline] = useState(initialPath)
+  const [nodeName, setNodeName] = useState(initialSegment?.nodeName ?? '')
   const [place, setPlace] = useState<PlacePosition | null>(null)
-  const [range, setRange] = useState<[number, number]>([0, 0])
+  const [range, setRange] = useState<[number, number]>([
+    0,
+    Math.max(0, initialPath.length - 1),
+  ])
+  const [tomtomSuggestedSpeed, setTomtomSuggestedSpeed] = useState<number>()
+  const [freeFlowSpeed, setFreeFlowSpeed] = useState(
+    initialSegment?.freeFlowSpeed?.toString() ?? '',
+  )
   const [loading, setLoading] = useState(false)
   const [lookupError, setLookupError] = useState('')
   const save = useAction()
   const [start, end] = range
   const trimmedPolyline = originalPolyline.slice(start, end + 1)
   const validSegment = hasDistinctPoints(trimmedPolyline)
+  const trimmedName = nodeName.trim()
+  const validName = trimmedName.length > 0 && trimmedName.length <= 100
+  const speed = Number(freeFlowSpeed)
+  const validSpeed = Number.isFinite(speed) && speed > 0
 
   useEffect(() => () => request.current?.abort(), [])
 
@@ -105,21 +131,20 @@ export function NodeRegistrationModal({
     request.current = lookup
     setLoading(true)
     setLookupError('')
-    setOriginalPolyline([])
-    setRange([0, 0])
 
     try {
-      const polyline = await api<unknown>(
+      const segment = await api<RoadSuggestion>(
         '/topology/snap-to-road',
         'GET',
         undefined,
         {
-          params: { lat, lng },
+          params: { lat, lng, details: 'true' },
           signal: lookup.signal,
         },
       )
       if (lookup.signal.aborted) return
 
+      const polyline = segment?.path
       if (
         !Array.isArray(polyline) ||
         !polyline.every(isPosition) ||
@@ -130,6 +155,15 @@ export function NodeRegistrationModal({
       }
       setOriginalPolyline(polyline)
       setRange([0, polyline.length - 1])
+      const suggested = segment.freeFlowSpeed
+      setTomtomSuggestedSpeed(suggested)
+      if (suggested !== undefined) {
+        setFreeFlowSpeed(String(suggested))
+      } else if (tomtomSuggestedSpeed !== undefined) {
+        setFreeFlowSpeed((current) =>
+          current === String(tomtomSuggestedSpeed) ? '' : current,
+        )
+      }
     } catch (error) {
       if (lookup.signal.aborted) return
       setLookupError(
@@ -143,9 +177,13 @@ export function NodeRegistrationModal({
   }
 
   function saveSegment() {
-    if (!loading && validSegment) {
+    if (!loading && !save.busy && validSegment && validName && validSpeed) {
       void save.run(async () => {
-        await onSave(trimmedPolyline)
+        await onSave({
+          path: trimmedPolyline,
+          nodeName: trimmedName,
+          freeFlowSpeed: speed,
+        })
         onClose()
       })
     }
@@ -258,7 +296,7 @@ export function NodeRegistrationModal({
                 max={originalPolyline.length - 1}
                 step={1}
                 value={range}
-                disabled={save.busy}
+                disabled={loading || save.busy}
                 disableSwap
                 valueLabelDisplay="auto"
                 valueLabelFormat={(index) => index + 1}
@@ -281,6 +319,71 @@ export function NodeRegistrationModal({
               )}
             </Box>
           )}
+          <TextField
+            name="nodeName"
+            label={t('agents.wizard_new_node_name')}
+            size="small"
+            required
+            value={nodeName}
+            disabled={save.busy}
+            slotProps={{ htmlInput: { maxLength: 100 } }}
+            onChange={(event) => setNodeName(event.target.value)}
+            sx={{ mx: 1 }}
+          />
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1.5}
+            sx={{ alignItems: { sm: 'center' }, px: 1 }}
+          >
+            <Box sx={{ flex: 1 }}>
+              <Typography id={speedLabelId} variant="subtitle2">
+                {t('agents.builder_free_flow_speed')}
+              </Typography>
+              <Typography
+                id={speedDescriptionId}
+                variant="body2"
+                color="text.secondary"
+              >
+                {t('agents.builder_free_flow_description')}
+              </Typography>
+            </Box>
+            {tomtomSuggestedSpeed !== undefined && (
+              <Chip
+                size="small"
+                variant="outlined"
+                label={t('agents.builder_tomtom_speed', {
+                  speed: tomtomSuggestedSpeed,
+                })}
+                disabled={loading || save.busy}
+                onClick={() => setFreeFlowSpeed(String(tomtomSuggestedSpeed))}
+                sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }}
+              />
+            )}
+            <TextField
+              name="freeFlowSpeed"
+              type="number"
+              size="small"
+              required
+              value={freeFlowSpeed}
+              disabled={loading || save.busy}
+              error={freeFlowSpeed !== '' && !validSpeed}
+              onChange={(event) => setFreeFlowSpeed(event.target.value)}
+              slotProps={{
+                htmlInput: {
+                  'aria-labelledby': speedLabelId,
+                  'aria-describedby': speedDescriptionId,
+                  min: 0,
+                  step: 'any',
+                },
+                input: {
+                  endAdornment: (
+                    <InputAdornment position="end">km/h</InputAdornment>
+                  ),
+                },
+              }}
+              sx={{ width: { xs: '100%', sm: 140 } }}
+            />
+          </Stack>
           {save.error && <Alert severity="error">{save.error}</Alert>}
         </Stack>
       </DialogContent>
@@ -293,7 +396,9 @@ export function NodeRegistrationModal({
           variant="contained"
           startIcon={<SaveOutlined />}
           onClick={saveSegment}
-          disabled={loading || save.busy || !validSegment}
+          disabled={
+            loading || save.busy || !validSegment || !validName || !validSpeed
+          }
         >
           {confirmLabel ?? t('agents.builder_save')}
         </Button>

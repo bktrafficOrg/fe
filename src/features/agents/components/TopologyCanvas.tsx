@@ -38,7 +38,13 @@ function layoutRoutes(nodes: DraftTopology['nodes']) {
   )
   const routes = withGeometry.map(({ node, color }, index) => {
     const points = geometry[index]
-    return { ...node, color, points, center: routeMidpoint(points) }
+    return {
+      ...node,
+      name: node.name?.trim() || node.nodeId,
+      color,
+      points,
+      center: routeMidpoint(points),
+    }
   })
   const groups = new Map<
     string,

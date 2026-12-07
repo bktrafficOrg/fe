@@ -1,5 +1,4 @@
-import { useRef, useState } from 'react'
-import type { ChangeEvent } from 'react'
+import { useState } from 'react'
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined'
 import MapOutlined from '@mui/icons-material/MapOutlined'
 import TimelineOutlined from '@mui/icons-material/TimelineOutlined'
@@ -16,48 +15,16 @@ import {
   ListItem,
   ListItemText,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { useAction } from '../../../utils/forms'
-import type { DraftTopology } from '../types'
+import type { DraftTopology, NamedRoute } from '../types'
+import { NodeJsonDialog } from './NodeJsonDialog'
 import { NodeRegistrationModal } from './NodeRegistrationModal'
 import { TopologyCanvas } from './TopologyCanvas'
 
-type Path = [number, number][]
 type Connection = DraftTopology['connections'][number]
-
-function parsePath(raw: string): Path {
-  const input: unknown = JSON.parse(raw)
-  if (!Array.isArray(input)) throw new Error('Expected an array')
-
-  const path = input.map((point: unknown): [number, number] => {
-    if (
-      typeof point !== 'object' ||
-      point === null ||
-      !('lat' in point) ||
-      !('lng' in point)
-    ) {
-      throw new Error('Expected lat and lng')
-    }
-    const { lat, lng } = point
-    if (
-      typeof lat !== 'number' ||
-      typeof lng !== 'number' ||
-      Math.abs(lat) > 90 ||
-      Math.abs(lng) > 180
-    ) {
-      throw new Error('Coordinates out of range')
-    }
-    return [lat, lng]
-  })
-
-  if (!path.some(([lat, lng]) => lat !== path[0][0] || lng !== path[0][1])) {
-    throw new Error('Expected distinct points')
-  }
-  return path
-}
 
 export function StepTopology({
   nodes,
@@ -69,27 +36,20 @@ export function StepTopology({
   onRemoveConnection,
 }: DraftTopology & {
   disabled: boolean
-  onAddNode: (path: Path | Promise<Path>, name: string) => Promise<void>
+  onAddNode: (route: NamedRoute) => Promise<void>
   onRemoveNode: (id: string) => Promise<void>
   onAddConnection: (edge: Connection & { twoWay: boolean }) => Promise<void>
   onRemoveConnection: (edge: Connection) => Promise<void>
 }) {
   const { t } = useTranslation()
-  const fileInput = useRef<HTMLInputElement>(null)
-  const [mapOpen, setMapOpen] = useState(false)
-  const [name, setName] = useState('')
+  const [editor, setEditor] = useState<'map' | 'json' | null>(null)
   const [twoWay, setTwoWay] = useState(false)
   const action = useAction()
   const busy = disabled || action.busy
   const nodeById = new Map(nodes.map((node) => [node.nodeId, node]))
   const label = (nodeId: string) => {
     const node = nodeById.get(nodeId)
-    return node ? `${node.name} (${node.id})` : nodeId
-  }
-
-  async function addNode(path: Path | Promise<Path>) {
-    await onAddNode(path, name.trim())
-    setName('')
+    return node?.name?.trim() || nodeId
   }
 
   async function connect(edge: Connection) {
@@ -109,21 +69,6 @@ export function StepTopology({
         return true
       }),
     )
-  }
-
-  async function readFile(file: File) {
-    try {
-      if (file.size > 1024 * 1024) throw new Error()
-      return parsePath(await file.text())
-    } catch {
-      throw new Error(t('agents.wizard_upload_error'))
-    }
-  }
-
-  function upload(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0]
-    event.currentTarget.value = ''
-    if (file && name.trim()) void action.run(() => addNode(readFile(file)))
   }
 
   return (
@@ -151,23 +96,13 @@ export function StepTopology({
           useFlexGap
           sx={{ alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}
         >
-          <TextField
-            size="small"
-            required
-            label={t('agents.wizard_new_node_name')}
-            value={name}
-            disabled={busy}
-            sx={{ width: { xs: '100%', sm: 230 } }}
-            slotProps={{ htmlInput: { maxLength: 100 } }}
-            onChange={(event) => setName(event.target.value)}
-          />
           <Button
             size="small"
             variant="text"
             startIcon={<MapOutlined />}
             sx={{ borderRadius: 1, mr: { sm: 1 } }}
-            disabled={busy || !name.trim()}
-            onClick={() => setMapOpen(true)}
+            disabled={busy}
+            onClick={() => setEditor('map')}
           >
             {t('agents.wizard_select_map')}
           </Button>
@@ -176,20 +111,13 @@ export function StepTopology({
             variant="text"
             startIcon={<UploadFileOutlined />}
             sx={{ borderRadius: 1 }}
-            disabled={busy || !name.trim()}
-            onClick={() => fileInput.current?.click()}
+            disabled={busy}
+            onClick={() => setEditor('json')}
           >
             {t('agents.wizard_upload_json')}
           </Button>
         </Stack>
       </Stack>
-      <input
-        ref={fileInput}
-        type="file"
-        accept=".json,application/json"
-        hidden
-        onChange={upload}
-      />
       {action.error && <Alert severity="error">{action.error}</Alert>}
       {nodes.length ? (
         <TopologyCanvas
@@ -287,8 +215,8 @@ export function StepTopology({
               }
             >
               <ListItemText
-                primary={node.name}
-                secondary={node.id}
+                primary={node.name?.trim() || node.nodeId}
+                secondary={node.id === node.nodeId ? undefined : node.id}
                 sx={{ overflowWrap: 'anywhere' }}
               />
               {node.matched !== undefined && (
@@ -308,12 +236,18 @@ export function StepTopology({
           ))}
         </List>
       )}
-      {mapOpen && (
+      {editor === 'map' && (
         <NodeRegistrationModal
           title={t('agents.wizard_select_map')}
           confirmLabel={t('agents.wizard_add_node')}
-          onClose={() => setMapOpen(false)}
-          onSave={addNode}
+          onClose={() => setEditor(null)}
+          onSave={onAddNode}
+        />
+      )}
+      {editor === 'json' && (
+        <NodeJsonDialog
+          onClose={() => setEditor(null)}
+          onSave={([route]) => onAddNode(route)}
         />
       )}
     </Stack>

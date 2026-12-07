@@ -1,4 +1,3 @@
-import i18n from '../../../locales/i18n'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -35,6 +34,7 @@ import type {
   AgentCredentials,
   AgentStats,
   AgentTopology,
+  NamedRoute,
   RoadNode,
 } from '../types'
 import { useList, useResource } from '../../../hooks/useApi'
@@ -45,10 +45,11 @@ import {
   Empty,
   ErrorNote,
 } from '../../../components/ui'
-import { field, submitForm, useAction } from '../../../utils/forms'
+import { submitForm, useAction } from '../../../utils/forms'
 import { AgentHealthDonut } from './AgentHealthDonut'
 import type { FleetStats, HealthCounts } from './AgentHealthDonut'
 import { NodeRegistrationModal } from './NodeRegistrationModal'
+import { NodeJsonDialog } from './NodeJsonDialog'
 
 const agentRowId = (agent: Agent) => agent.agentId
 
@@ -365,62 +366,6 @@ export function Agents({
   )
 }
 
-function readRoutes(raw: string) {
-  try {
-    const value: unknown = JSON.parse(raw)
-    return Array.isArray(value) ? { path: value } : value
-  } catch {
-    throw new Error(i18n.t('agents.enter_the_route_coordinates_as_valid'))
-  }
-}
-
-function RouteField({
-  disabled,
-  onUpload,
-}: {
-  disabled: boolean
-  onUpload: (file: File) => void
-}) {
-  const { t } = useTranslation()
-  const fileInput = useRef<HTMLInputElement>(null)
-
-  return (
-    <>
-      <input
-        type="file"
-        ref={fileInput}
-        accept=".json,application/json"
-        hidden
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0]
-          event.currentTarget.value = ''
-          if (file) onUpload(file)
-        }}
-      />
-      <Button
-        size="small"
-        variant="text"
-        startIcon={<UploadFileOutlined />}
-        sx={{ borderRadius: 1, alignSelf: 'flex-start' }}
-        disabled={disabled}
-        onClick={() => fileInput.current?.click()}
-      >
-        {t('agents.wizard_upload_json')}
-      </Button>
-      <TextField
-        name="route"
-        label={t('agents.route_coordinates_json')}
-        multiline
-        minRows={5}
-        placeholder='{"path":[[10.771,106.657],[10.772,106.658]]}'
-        required
-        disabled={disabled}
-        fullWidth
-      />
-    </>
-  )
-}
-
 function RoutePreview({ nodes }: { nodes: RoadNode[] }) {
   const { t } = useTranslation()
 
@@ -430,7 +375,9 @@ function RoutePreview({ nodes }: { nodes: RoadNode[] }) {
     const ctx = element?.getContext('2d')
     if (!ctx || !element) return
     const paths = nodes.flatMap((node) =>
-      node.coordinates?.length ? [node.coordinates] : [],
+      node.coordinates?.length
+        ? [{ path: node.coordinates, label: node.nodeName || node._id }]
+        : [],
     )
     const paint = () => {
       const width = element.clientWidth
@@ -459,7 +406,7 @@ function RoutePreview({ nodes }: { nodes: RoadNode[] }) {
         north = -Infinity,
         west = Infinity,
         east = -Infinity
-      for (const path of paths)
+      for (const { path } of paths)
         for (const [lat, lng] of path) {
           south = Math.min(south, lat)
           north = Math.max(north, lat)
@@ -482,7 +429,7 @@ function RoutePreview({ nodes }: { nodes: RoadNode[] }) {
       const colors = ['#ae481e', '#285f58', '#8e5a39', '#365782']
       ctx.lineCap = 'round'
       ctx.lineJoin = 'round'
-      paths.forEach((path, index) => {
+      paths.forEach(({ path }, index) => {
         ctx.strokeStyle = colors[index % colors.length]
         ctx.lineWidth = 2.8
         const [x, y] = project(path[0])
@@ -494,6 +441,22 @@ function RoutePreview({ nodes }: { nodes: RoadNode[] }) {
         ctx.beginPath()
         ctx.arc(x, y, 3.5, 0, Math.PI * 2)
         ctx.fill()
+      })
+      ctx.font = '600 12px system-ui'
+      ctx.textAlign = 'center'
+      ctx.lineWidth = 3
+      ctx.strokeStyle = '#f9f5ea'
+      paths.forEach(({ path, label }, index) => {
+        const [x, y] = project(path[Math.floor(path.length / 2)])
+        const labelWidth = Math.min(150, width - 16)
+        if (labelWidth <= 0) return
+        const labelX = Math.max(
+          labelWidth / 2,
+          Math.min(x, width - labelWidth / 2),
+        )
+        ctx.strokeText(label, labelX, y - 8, labelWidth)
+        ctx.fillStyle = colors[index % colors.length]
+        ctx.fillText(label, labelX, y - 8, labelWidth)
       })
     }
     const observer = new ResizeObserver(paint)
@@ -542,20 +505,21 @@ export function AgentDetail({
   )
   const [expanded, setExpanded] = useState<string | null>(null)
   const [road, setRoad] = useState<RoadNode | null>(null)
-  const roadAction = useAction()
   const dialog = useAction()
-  const nodes = detail.data?.nodes ?? []
+  const aliases = new Map(
+    detail.data?.nodeAliases?.map(({ nodeId, name }) => [nodeId, name]),
+  )
+  const nodes = (detail.data?.nodes ?? []).map((node) => ({
+    ...node,
+    nodeName: node.nodeName?.trim() || aliases.get(node._id)?.trim(),
+  }))
+  const nodeById = new Map(nodes.map((node) => [node._id, node]))
   const healthByNode = new Map(
     agent.data?.health?.nodes?.map((node) => [node.nodeId, node]),
   )
   const status = agent.data?.status
   const enabled = status === 'ONLINE' || status === 'OFFLINE'
   const mutable = Boolean(status && status !== 'REVOKED' && status !== 'DRAFT')
-  const formEditor = editor === 'map' ? null : editor
-  const titles = {
-    register: t('agents.wizard_upload_json'),
-    replace: t('agents.replace_node_list'),
-  }
 
   function reload() {
     agent.reload()
@@ -563,7 +527,7 @@ export function AgentDetail({
     onChanged()
   }
 
-  async function registerRoutes(payload: unknown) {
+  async function registerRoutes(payload: NamedRoute | { nodes: NamedRoute[] }) {
     const { agentId, apiKey } = await api<{ agentId: string; apiKey?: string }>(
       endpoint + '/routes',
       'POST',
@@ -735,7 +699,7 @@ export function AgentDetail({
                 <Table size="small">
                   <TableHead>
                     <TableRow>
-                      <TableCell>{t('agents.node_id')}</TableCell>
+                      <TableCell>{t('agents.wizard_new_node_name')}</TableCell>
                       <TableCell>{t('agents.coordinates_lat_lng')}</TableCell>
                       <TableCell>{t('agents.free_flow_speed')}</TableCell>
                       <TableCell>{t('agents.signal')}</TableCell>
@@ -748,19 +712,21 @@ export function AgentDetail({
                     {nodes.map((node) => (
                       <TableRow key={node._id}>
                         <TableCell>
-                          {detail.data?.nodeAliases?.map(
-                            ({ id, nodeId, name }) =>
-                              nodeId === node._id ? (
-                                <Typography
-                                  key={id}
-                                  variant="body2"
-                                  sx={{ overflowWrap: 'anywhere' }}
-                                >
-                                  {name} <code>{id}</code>
-                                </Typography>
-                              ) : null,
+                          {node.nodeName ? (
+                            <>
+                              <Typography
+                                variant="body2"
+                                sx={{ fontWeight: 650, overflowWrap: 'anywhere' }}
+                              >
+                                {node.nodeName}
+                              </Typography>
+                              <code className="table-secondary">
+                                {node._id}
+                              </code>
+                            </>
+                          ) : (
+                            <code>{node._id}</code>
                           )}
-                          <code>{node._id}</code>
                           <span className="table-secondary">
                             {node.h3Cells.length} {t('agents.h3_cells')}
                           </span>
@@ -786,6 +752,13 @@ export function AgentDetail({
                           </Button>
                           {expanded === node._id && (
                             <div className="node-expanded">
+                              <Typography
+                                component="h3"
+                                variant="subtitle2"
+                                gutterBottom
+                              >
+                                {node.nodeName || node._id}
+                              </Typography>
                               {node.coordinates?.length && (
                                 <>
                                   <strong>
@@ -826,7 +799,7 @@ export function AgentDetail({
                           )}
                           {!readOnly && (
                             <Button size="small" onClick={() => setRoad(node)}>
-                              {t('agents.edit_free_flow_speed')}
+                              {t('agents.builder_edit_segment')}
                             </Button>
                           )}
                         </TableCell>
@@ -888,58 +861,30 @@ export function AgentDetail({
         credentials={agentKey}
         onClose={() => setAgentKey(null)}
       />
-      <Dialog
-        open={road !== null}
-        onClose={() => !roadAction.busy && setRoad(null)}
-        fullWidth
-        maxWidth="xs"
-      >
-        {road && (
-          <form
-            key={road._id}
-            onSubmit={(event) => {
-              const data = submitForm(event)
-              void roadAction.run(async () => {
-                await api(endpoint + '/nodes/' + road._id, 'PATCH', {
-                  freeFlowSpeed: Number(field(data, 'freeFlowSpeed')),
-                })
-                setRoad(null)
-                reload()
-              })
-            }}
-          >
-            <DialogTitle>{t('agents.edit_free_flow_speed')}</DialogTitle>
-            <DialogContent className="stack-fields">
-              <ErrorNote error={roadAction.error} />
-              <TextField
-                name="freeFlowSpeed"
-                type="number"
-                label={t('agents.free_flow_speed')}
-                defaultValue={road.freeFlowSpeed ?? ''}
-                slotProps={{
-                  inputLabel: { shrink: true },
-                  htmlInput: { min: 0.01, step: 'any' },
-                }}
-                required
-                fullWidth
-                autoFocus
-              />
-            </DialogContent>
-            <DialogActions>
-              <Button disabled={roadAction.busy} onClick={() => setRoad(null)}>
-                {t('common.dismiss')}
-              </Button>
-              <Button
-                type="submit"
-                variant="contained"
-                disabled={roadAction.busy}
-              >
-                {t('agents.save_changes')}
-              </Button>
-            </DialogActions>
-          </form>
-        )}
-      </Dialog>
+      {road && (
+        <NodeRegistrationModal
+          key={road._id}
+          center={road.coordinates?.[0]}
+          title={t('agents.builder_edit_segment')}
+          initialSegment={{
+            path: road.coordinates ?? [],
+            nodeName: road.nodeName,
+            freeFlowSpeed: road.freeFlowSpeed,
+          }}
+          onClose={() => setRoad(null)}
+          onSave={async ({ path, nodeName, freeFlowSpeed }) => {
+            const geometryChanged =
+              path.length > 0 &&
+              JSON.stringify(path) !== JSON.stringify(road.coordinates)
+            await api(endpoint + '/nodes/' + road._id, 'PATCH', {
+              nodeName,
+              freeFlowSpeed,
+              ...(geometryChanged && { path }),
+            })
+            reload()
+          }}
+        />
+      )}
       {editor === 'map' && (
         <NodeRegistrationModal
           center={
@@ -948,77 +893,61 @@ export function AgentDetail({
           title={t('agents.wizard_select_map')}
           needsKey={agent.data?.nodeCount === 0}
           onClose={() => setEditor(null)}
-          onSave={async (path) => {
-            await registerRoutes({ path })
+          onSave={async (segment) => {
+            await registerRoutes(segment)
+            reload()
+          }}
+        />
+      )}
+      {editor === 'register' && (
+        <NodeJsonDialog
+          multiple
+          onClose={() => setEditor(null)}
+          onSave={async (routes) => {
+            await registerRoutes({ nodes: routes })
             reload()
           }}
         />
       )}
       <Dialog
-        open={formEditor !== null}
+        open={editor === 'replace'}
         onClose={() => {
           if (!dialog.busy) setEditor(null)
         }}
         fullWidth
         maxWidth="sm"
       >
-        {formEditor && (
+        {editor === 'replace' && (
           <form
-            key={formEditor}
             onSubmit={(event) => {
               const data = submitForm(event)
               void dialog.run(async () => {
-                if (formEditor === 'register') {
-                  await registerRoutes(readRoutes(field(data, 'route')))
-                } else {
-                  await api(topology + '/nodes', 'PUT', {
-                    nodeIds: data.getAll('keepNode'),
-                  })
-                }
+                await api(topology + '/nodes', 'PUT', {
+                  nodeIds: data.getAll('keepNode'),
+                })
                 setEditor(null)
                 reload()
               })
             }}
           >
-            <DialogTitle>{titles[formEditor]}</DialogTitle>
+            <DialogTitle>{t('agents.replace_node_list')}</DialogTitle>
             <DialogContent className="stack-fields">
               <ErrorNote error={dialog.error} />
-              {formEditor === 'register' && (
-                <>
-                  {agent.data?.nodeCount === 0 && (
-                    <p>{t('agents.register_routes_to_receive_a_new')}</p>
-                  )}
-                  <RouteField
-                    disabled={dialog.busy}
-                    onUpload={(file) =>
-                      void dialog.run(async () => {
-                        await registerRoutes(readRoutes(await file.text()))
-                        setEditor(null)
-                        reload()
-                      })
-                    }
-                  />
-                </>
-              )}
-              {formEditor === 'replace' && (
-                <>
-                  <p>{t('agents.uncheck_the_nodes_to_remove_nodes')}</p>
-                  <fieldset className="node-checklist">
-                    <legend>{t('agents.keep_selected_nodes')}</legend>
-                    {(detail.data?.managedNodes ?? []).map((id) => (
-                      <label key={id}>
-                        <input
-                          type="checkbox"
-                          name="keepNode"
-                          value={id}
-                          defaultChecked
-                        />
-                        <code>{id}</code>
-                      </label>
-                    ))}
-                  </fieldset>
-                </>
-              )}
+              <p>{t('agents.uncheck_the_nodes_to_remove_nodes')}</p>
+              <fieldset className="node-checklist">
+                <legend>{t('agents.keep_selected_nodes')}</legend>
+                {(detail.data?.managedNodes ?? []).map((id) => (
+                  <label key={id}>
+                    <input
+                      type="checkbox"
+                      name="keepNode"
+                      value={id}
+                      defaultChecked
+                    />
+                    {nodeById.get(id)?.nodeName || <code>{id}</code>}
+                  </label>
+                ))}
+              </fieldset>
             </DialogContent>
             <DialogActions>
               <Button

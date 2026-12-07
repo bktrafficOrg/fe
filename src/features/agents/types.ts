@@ -1,4 +1,9 @@
 export type AgentStatus = 'DRAFT' | 'ONLINE' | 'OFFLINE' | 'PAUSED' | 'REVOKED'
+export type NamedRoute = {
+  path: [number, number][]
+  nodeName: string
+  freeFlowSpeed?: number
+}
 export type DraftTopology = {
   nodes: {
     nodeId: string
@@ -35,6 +40,7 @@ export type Agent = {
 }
 export type RoadNode = {
   _id: string
+  nodeName?: string
   h3Cells: string[]
   coordinates?: [number, number][]
   freeFlowSpeed?: number | null

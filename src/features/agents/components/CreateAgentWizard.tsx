@@ -244,15 +244,11 @@ export default function CreateAgentWizard({
                     nodes={topology.data.nodes}
                     connections={topology.data.connections}
                     disabled={busy || topology.loading || !!topology.error}
-                    onAddNode={(path, name) =>
-                      saveTopology(
-                        '/nodes',
-                        'POST',
-                        Promise.resolve(path).then((resolved) => ({
-                          path: resolved,
-                          name,
-                        })),
-                      )
+                    onAddNode={({ nodeName, ...route }) =>
+                      saveTopology('/nodes', 'POST', {
+                        ...route,
+                        name: nodeName,
+                      })
                     }
                     onRemoveNode={(nodeId) =>
                       saveTopology(

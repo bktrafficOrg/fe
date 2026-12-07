@@ -7,6 +7,7 @@ export type TrafficLevel =
 
 export interface TrafficForecastRow {
   nodeId: string
+  nodeName?: string
   polyline: TrafficPosition[] | null
   speedRatio: number | null
   speedKmh: number | null

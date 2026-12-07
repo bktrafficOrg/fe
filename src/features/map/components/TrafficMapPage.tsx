@@ -232,6 +232,7 @@ export default function TrafficMapPage({
           {routes.map(
             ({
               nodeId,
+              nodeName,
               polyline,
               level,
               speedKmh,
@@ -247,7 +248,8 @@ export default function TrafficMapPage({
                 pathOptions={trafficLineStyle(level, stale, disputed)}
               >
                 <Tooltip sticky>
-                  <strong>{t(`traffic_map.level.${level}`)}</strong>
+                  <strong>{nodeName?.trim() || nodeId}</strong>
+                  <div>{t(`traffic_map.level.${level}`)}</div>
                   {speedKmh !== null && (
                     <div>
                       {t('traffic_map.speed', {
