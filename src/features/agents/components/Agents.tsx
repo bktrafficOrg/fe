@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Alert,
   Box,
   Button,
+  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -13,11 +14,14 @@ import {
   Paper,
   Stack,
   TextField,
+  Tab,
+  Tabs,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableRow,
+  Tooltip,
   Typography,
 } from '@mui/material'
 import Add from '@mui/icons-material/Add'
@@ -25,6 +29,16 @@ import { DataGrid } from '@mui/x-data-grid'
 import type { GridColDef } from '@mui/x-data-grid'
 import MapOutlined from '@mui/icons-material/MapOutlined'
 import Route from '@mui/icons-material/Route'
+import { latLngBounds } from 'leaflet'
+import {
+  CircleMarker,
+  MapContainer,
+  Polyline,
+  TileLayer,
+  Tooltip as MapTooltip,
+  useMap,
+} from 'react-leaflet'
+import { initialCenter, useBasemap, voyagerAttribution } from '../../map/basemap'
 import UploadFileOutlined from '@mui/icons-material/UploadFileOutlined'
 import { formatDate } from '../../../utils/format'
 import { api } from '../../../services/http'
@@ -47,11 +61,20 @@ import {
 } from '../../../components/ui'
 import { submitForm, useAction } from '../../../utils/forms'
 import { AgentHealthDonut } from './AgentHealthDonut'
+import { AgentConfiguration } from './AgentConfiguration'
 import type { FleetStats, HealthCounts } from './AgentHealthDonut'
 import { NodeRegistrationModal } from './NodeRegistrationModal'
 import { NodeJsonDialog } from './NodeJsonDialog'
+import DownloadOutlined from '@mui/icons-material/DownloadOutlined'
+import {
+  createAgentTopology,
+  downloadAgentTopology,
+  needsAgentSetup,
+  normalizeAgentTopology,
+} from '../utils/agentTopology'
 
 const agentRowId = (agent: Agent) => agent.agentId
+const getAgentRowHeight = () => 'auto' as const
 
 export function Agents({
   profile,
@@ -87,32 +110,51 @@ export function Agents({
         agent.agentId.includes(value) ||
         agent.name?.toLowerCase().includes(value)),
   )
+  const detailsPath = (agent: Agent) =>
+    `${admin ? '/console/admin/agents' : '/console/agents'}/${encodeURIComponent(agent.agentId)}`
   const columns: GridColDef<Agent>[] = [
     {
       field: 'name',
-      headerName: t('ui.agent_id'),
-      minWidth: 220,
+      headerName: t('agents.wizard_name'),
+      minWidth: 168,
+      headerClassName: 'agent-identity-cell',
+      cellClassName: 'agent-identity-cell',
       flex: 1,
-      renderCell: ({ row }) => (
-        <Stack sx={{ justifyContent: 'center', height: '100%', minWidth: 0 }}>
-          {row.name && (
-            <Typography
-              variant="body1"
-              noWrap
-              sx={{ fontWeight: 700 }}
-            >
-              {row.name}
-            </Typography>
-          )}
+      renderCell: ({ row, hasFocus }) => (
+        <Button
+          size="small"
+          color="inherit"
+          tabIndex={hasFocus ? 0 : -1}
+          onClick={(event) => {
+            event.stopPropagation()
+            navigate(detailsPath(row))
+          }}
+          sx={{ px: 0, maxWidth: '100%', textTransform: 'none' }}
+        >
           <Typography
-            component="code"
-            variant="inherit"
+            component="span"
+            variant="body1"
             noWrap
-            title={row.agentId}
+            title={row.name}
+            sx={{ fontWeight: 700, lineHeight: 1.35 }}
           >
-            {row.agentId}
+            {row.name || t('agents.unnamed_agent')}
           </Typography>
-        </Stack>
+        </Button>
+      ),
+    },
+    {
+      field: 'flMode',
+      headerName: t('agents.fl_mode'),
+      width: 108,
+      valueGetter: (_, row) => row.flMode ?? 'PUBLIC',
+      renderCell: ({ value }) => (
+        <Chip
+          size="small"
+          variant="outlined"
+          color={value === 'PUBLIC' ? 'primary' : 'default'}
+          label={t(`agents.fl_mode_${value}`)}
+        />
       ),
     },
     {
@@ -122,29 +164,27 @@ export function Agents({
       renderCell: ({ row }) => <Badge status={row.status} />,
     },
     {
-      field: 'health',
+      field: 'signalStatus',
       headerName: t('agents.signal'),
       width: 150,
-      valueGetter: (_, row) => row.health?.status,
-      renderCell: ({ row }) =>
-        row.health ? (
-          <Stack
-            sx={{
-              justifyContent: 'center',
-              alignItems: 'flex-start',
-              height: '100%',
-            }}
+      valueGetter: (_, row) => row.signalStatus ?? row.health?.status,
+      renderCell: ({ row, value, tabIndex }) => {
+        if (!value) return '—'
+
+        const lastSeenAt = row.lastSeenAt ?? row.health?.lastSubmissionAt
+        if (!lastSeenAt) return <Badge status={value} />
+
+        return (
+          <Tooltip
+            describeChild
+            title={t('agents.last_seen', { date: formatDate(lastSeenAt) })}
           >
-            <Badge status={row.health.status} />
-            {row.health.lastSubmissionAt && (
-              <Typography variant="inherit" color="text.secondary" noWrap>
-                {formatDate(row.health.lastSubmissionAt)}
-              </Typography>
-            )}
-          </Stack>
-        ) : (
-          '—'
-        ),
+            <span tabIndex={tabIndex}>
+              <Badge status={value} />
+            </span>
+          </Tooltip>
+        )
+      },
     },
     {
       field: 'nodeCount',
@@ -155,26 +195,24 @@ export function Agents({
     {
       field: 'actions',
       headerName: t('common.actions'),
-      width: 115,
+      width: 152,
       sortable: false,
       filterable: false,
       renderCell: ({ row, hasFocus }) => (
         <Button
           size="small"
           tabIndex={hasFocus ? 0 : -1}
-          onClick={() => {
-            const id = encodeURIComponent(row.agentId)
+          onClick={(event) => {
+            event.stopPropagation()
             navigate(
-              admin
-                ? `/console/admin/agents/${id}`
-                : row.status === 'DRAFT'
-                  ? `/console/agents/create?draft=${id}`
-                  : `/console/agents/${id}`,
+              !admin && needsAgentSetup(row)
+                ? `/console/agents/create?resume=${encodeURIComponent(row.agentId)}`
+                : detailsPath(row),
             )
           }}
         >
           {t(
-            !admin && row.status === 'DRAFT'
+            !admin && needsAgentSetup(row)
               ? 'agents.wizard_continue_draft'
               : 'agents.details',
           )}
@@ -303,7 +341,10 @@ export function Agents({
             </Stack>
             <Box
               sx={{
-                height: Math.max(174, 102 + Math.min(shown.length, 9) * 53),
+                display: 'flex',
+                flexDirection: 'column',
+                minHeight: 174,
+                maxHeight: 579,
               }}
             >
               <DataGrid
@@ -311,8 +352,9 @@ export function Agents({
                 columns={columns}
                 getRowId={agentRowId}
                 density="compact"
-                rowHeight={76}
+                getRowHeight={getAgentRowHeight}
                 disableRowSelectionOnClick
+                onRowClick={({ row }) => navigate(detailsPath(row))}
                 loading={list.loading && !list.items.length}
                 initialState={{
                   pagination: { paginationModel: { pageSize: 10 } },
@@ -336,7 +378,17 @@ export function Agents({
                     fontSize: '1rem',
                     fontWeight: 600,
                   },
-                  '& .MuiDataGrid-cell': { fontSize: '0.95rem' },
+                  '& .MuiDataGrid-cell': {
+                    display: 'flex',
+                    alignItems: 'center',
+                    fontSize: '0.95rem',
+                    py: 1.5,
+                  },
+                  '& .MuiDataGrid-row': { cursor: 'pointer' },
+                  '& .MuiDataGrid-columnHeader.agent-identity-cell, & .MuiDataGrid-cell.agent-identity-cell':
+                    {
+                      pl: 2,
+                    },
                   '& .MuiDataGrid-cell .badge': { fontSize: '0.875rem' },
                 }}
               />
@@ -366,112 +418,86 @@ export function Agents({
   )
 }
 
+function FitRouteBounds({
+  south,
+  west,
+  north,
+  east,
+}: {
+  south: number
+  west: number
+  north: number
+  east: number
+}) {
+  const map = useMap()
+  useEffect(() => {
+    map.fitBounds([[south, west], [north, east]], {
+      padding: [24, 24],
+      maxZoom: 18,
+    })
+  }, [map, south, west, north, east])
+  return null
+}
+
 function RoutePreview({ nodes }: { nodes: RoadNode[] }) {
   const { t } = useTranslation()
+  const basemap = useBasemap()
+  const paths = nodes.flatMap(({ _id, nodeName, coordinates }) =>
+    coordinates?.length ? [{ id: _id, name: nodeName ?? _id, coordinates }] : [],
+  )
+  const bounds = latLngBounds(paths.flatMap(({ coordinates }) => coordinates))
+  const colors = ['#ae481e', '#285f58', '#8e5a39', '#365782']
 
-  const canvas = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const element = canvas.current
-    const ctx = element?.getContext('2d')
-    if (!ctx || !element) return
-    const paths = nodes.flatMap((node) =>
-      node.coordinates?.length
-        ? [{ path: node.coordinates, label: node.nodeName || node._id }]
-        : [],
-    )
-    const paint = () => {
-      const width = element.clientWidth
-      const height = element.clientHeight
-      if (!width || !height) return
-      const ratio = window.devicePixelRatio || 1
-      element.width = width * ratio
-      element.height = height * ratio
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-      ctx.strokeStyle = '#eae4d9'
-      ctx.lineWidth = 1
-      for (let x = 0; x <= width; x += 24) {
-        ctx.beginPath()
-        ctx.moveTo(x, 0)
-        ctx.lineTo(x, height)
-        ctx.stroke()
-      }
-      for (let y = 0; y <= height; y += 24) {
-        ctx.beginPath()
-        ctx.moveTo(0, y)
-        ctx.lineTo(width, y)
-        ctx.stroke()
-      }
-      if (!paths.length) return
-      let south = Infinity,
-        north = -Infinity,
-        west = Infinity,
-        east = -Infinity
-      for (const { path } of paths)
-        for (const [lat, lng] of path) {
-          south = Math.min(south, lat)
-          north = Math.max(north, lat)
-          west = Math.min(west, lng)
-          east = Math.max(east, lng)
-        }
-      const lngFactor = Math.max(
-        0.001,
-        Math.cos(((north + south) * Math.PI) / 360),
-      )
-      const scale = Math.min(
-        (width - 48) / Math.max((east - west) * lngFactor, 0.000001),
-        (height - 48) / Math.max(north - south, 0.000001),
-      )
-      const project = ([lat, lng]: [number, number]) =>
-        [
-          width / 2 + (lng - (east + west) / 2) * lngFactor * scale,
-          height / 2 - (lat - (north + south) / 2) * scale,
-        ] as const
-      const colors = ['#ae481e', '#285f58', '#8e5a39', '#365782']
-      ctx.lineCap = 'round'
-      ctx.lineJoin = 'round'
-      paths.forEach(({ path }, index) => {
-        ctx.strokeStyle = colors[index % colors.length]
-        ctx.lineWidth = 2.8
-        const [x, y] = project(path[0])
-        ctx.beginPath()
-        ctx.moveTo(x, y)
-        for (const point of path.slice(1)) ctx.lineTo(...project(point))
-        ctx.stroke()
-        ctx.fillStyle = colors[index % colors.length]
-        ctx.beginPath()
-        ctx.arc(x, y, 3.5, 0, Math.PI * 2)
-        ctx.fill()
-      })
-      ctx.font = '600 12px system-ui'
-      ctx.textAlign = 'center'
-      ctx.lineWidth = 3
-      ctx.strokeStyle = '#f9f5ea'
-      paths.forEach(({ path, label }, index) => {
-        const [x, y] = project(path[Math.floor(path.length / 2)])
-        const labelWidth = Math.min(150, width - 16)
-        if (labelWidth <= 0) return
-        const labelX = Math.max(
-          labelWidth / 2,
-          Math.min(x, width - labelWidth / 2),
-        )
-        ctx.strokeText(label, labelX, y - 8, labelWidth)
-        ctx.fillStyle = colors[index % colors.length]
-        ctx.fillText(label, labelX, y - 8, labelWidth)
-      })
-    }
-    const observer = new ResizeObserver(paint)
-    observer.observe(element)
-    paint()
-    return () => observer.disconnect()
-  }, [nodes])
   return (
     <div className="route-preview">
-      <canvas
-        ref={canvas}
-        role="img"
-        aria-label={t('agents.map_of_the_assigned_road_routes')}
-      />
-      {!nodes.some((node) => node.coordinates?.length) && (
+      {bounds.isValid() ? (
+        <div
+          role="region"
+          aria-label={t('agents.map_of_the_assigned_road_routes')}
+        >
+          <MapContainer
+            center={initialCenter}
+            zoom={13}
+            maxZoom={20}
+            scrollWheelZoom={false}
+          >
+            {basemap?.url && (
+              <TileLayer
+                url={basemap.url}
+                attribution={voyagerAttribution}
+                maxZoom={20}
+              />
+            )}
+            <FitRouteBounds
+              south={bounds.getSouth()}
+              west={bounds.getWest()}
+              north={bounds.getNorth()}
+              east={bounds.getEast()}
+            />
+            {paths.map(({ id, name, coordinates }, index) => {
+              const pathOptions = { color: colors[index % colors.length] }
+              return coordinates.length === 1 ? (
+                <CircleMarker
+                  key={id}
+                  center={coordinates[0]}
+                  radius={4}
+                  pathOptions={pathOptions}
+                >
+                  <MapTooltip>{name}</MapTooltip>
+                </CircleMarker>
+              ) : (
+                <Polyline
+                  key={id}
+                  positions={coordinates}
+                  pathOptions={pathOptions}
+                >
+                  <MapTooltip>{name}</MapTooltip>
+                </Polyline>
+              )
+            })}
+          </MapContainer>
+        </div>
+      ) : (
         <div className="route-placeholder">
           <Route />
           <span>{t('agents.no_route_coordinates_to_show')}</span>
@@ -499,6 +525,7 @@ export function AgentDetail({
   const agent = useResource<Agent>(endpoint, 30_000)
   const detail = useResource<AgentTopology>(topology)
   const action = useAction()
+  const [tab, setTab] = useState(0)
   const [agentKey, setAgentKey] = useState<AgentCredentials | null>(null)
   const [editor, setEditor] = useState<'map' | 'register' | 'replace' | null>(
     null,
@@ -509,15 +536,36 @@ export function AgentDetail({
   const aliases = new Map(
     detail.data?.nodeAliases?.map(({ nodeId, name }) => [nodeId, name]),
   )
-  const nodes = (detail.data?.nodes ?? []).map((node) => ({
-    ...node,
-    nodeName: node.nodeName?.trim() || aliases.get(node._id)?.trim(),
-  }))
+  const indexedTopology = detail.data?.topology
+    ? normalizeAgentTopology(detail.data.topology, aliases)
+    : createAgentTopology(
+        detail.data?.nodes.map(({ _id }) => _id) ?? [],
+        detail.data?.connections ?? [],
+        aliases,
+      )
+  const nodeIndexes = new Map(
+    Object.entries(indexedTopology.nodes).map(([index, node]) => [
+      node.id,
+      { index: Number(index), name: node.name },
+    ]),
+  )
+  const nodes = (detail.data?.nodes ?? [])
+    .map((node) => ({
+      ...node,
+      index: nodeIndexes.get(node._id)?.index,
+      nodeName:
+        node.nodeName?.trim() ||
+        aliases.get(node._id)?.trim() ||
+        nodeIndexes.get(node._id)?.name,
+    }))
+    .map((node, index) => ({ ...node, index: node.index ?? index }))
+    .sort((left, right) => left.index - right.index)
   const nodeById = new Map(nodes.map((node) => [node._id, node]))
   const healthByNode = new Map(
     agent.data?.health?.nodes?.map((node) => [node.nodeId, node]),
   )
   const status = agent.data?.status
+  const signalStatus = agent.data?.signalStatus ?? agent.data?.health?.status
   const enabled = status === 'ONLINE' || status === 'OFFLINE'
   const mutable = Boolean(status && status !== 'REVOKED' && status !== 'DRAFT')
 
@@ -537,8 +585,8 @@ export function AgentDetail({
   }
 
   return (
-    <>
-      <div className="page-head">
+    <Stack spacing={1.5}>
+      <Box className="page-head" sx={{ mb: 0 }}>
         <div>
           <Button
             size="small"
@@ -551,15 +599,33 @@ export function AgentDetail({
           </Button>
           <h1>{agent.data?.name ?? t('agents.agent_details')}</h1>
           {agent.data?.description && <p>{agent.data.description}</p>}
-          <p>
-            <code>{agentId}</code>
-          </p>
         </div>
         <div className="action-row compact">
           {status && <Badge status={status} />}
-          {agent.data?.health && <Badge status={agent.data.health.status} />}
+          {signalStatus && <Badge status={signalStatus} />}
         </div>
-      </div>
+      </Box>
+      <Tabs
+        value={tab}
+        onChange={(_, value: number) => setTab(value)}
+        aria-label={t('agents.agent_details')}
+        variant="scrollable"
+        scrollButtons="auto"
+        sx={{ minHeight: 42, borderBottom: 1, borderColor: 'divider' }}
+      >
+        <Tab
+          id="agent-tab-0"
+          aria-controls="agent-panel-0"
+          label={t('agents.routes_nodes_tab')}
+          sx={{ minHeight: 42 }}
+        />
+        <Tab
+          id="agent-tab-1"
+          aria-controls="agent-panel-1"
+          label={t('console.settings')}
+          sx={{ minHeight: 42 }}
+        />
+      </Tabs>
       <ErrorNote error={action.error || agent.error || detail.error} />
       {action.success && (
         <Alert severity="success" className="notice">
@@ -569,91 +635,13 @@ export function AgentDetail({
       {!agent.data && agent.loading && (
         <p className="loading">{t('agents.loading_agents')}</p>
       )}
-      {agent.data && (
-        <>
-          {!readOnly && (
-            <section className="panel">
-              <div className="panel-heading">
-                <div>
-                  <h2>{t('agents.manage_agents')}</h2>
-                  <p>
-                    {t('agents.last_data_received')}{' '}
-                    {formatDate(
-                      agent.data.health?.lastSubmissionAt ?? undefined,
-                    )}
-                  </p>
-                </div>
-              </div>
-              <div className="action-row">
-                {mutable && (
-                  <>
-                    <Confirm
-                      title={
-                        enabled
-                          ? t('agents.pause_this_agent')
-                          : t('agents.resume_this_agent')
-                      }
-                      confirmLabel={
-                        enabled ? t('ui.pause') : t('agents.resume_agent')
-                      }
-                      disabled={action.busy}
-                      onConfirm={() =>
-                        action.run(
-                          async () => {
-                            await api(endpoint + '/status', 'PUT', {
-                              enabled: !enabled,
-                            })
-                            reload()
-                          },
-                          enabled
-                            ? t('agents.agent_paused')
-                            : t('agents.agent_resumed'),
-                        )
-                      }
-                    >
-                      {enabled
-                        ? t('agents.device_requests_with_its_api_key')
-                        : t('agents.the_device_can_reconnect_using_its')}
-                    </Confirm>
-                  </>
-                )}
-                {mutable && agent.data.nodeCount > 0 && (
-                  <Confirm
-                    title={t('agents.rotate_this_api_key')}
-                    confirmLabel={t('agents.rotate_api_key')}
-                    disabled={action.busy}
-                    onConfirm={() =>
-                      action.run(async () => {
-                        setAgentKey(
-                          await api<AgentCredentials>(
-                            endpoint + '/rotate-key',
-                            'POST',
-                          ),
-                        )
-                      })
-                    }
-                  >
-                    {t('agents.the_current_key_will_stop_working')}
-                  </Confirm>
-                )}
-                <Confirm
-                  title={t('agents.delete_this_agent')}
-                  confirmLabel={t('agents.delete_agent')}
-                  danger
-                  disabled={action.busy}
-                  onConfirm={() =>
-                    action.run(async () => {
-                      await api(topology, 'DELETE')
-                      onChanged()
-                      navigate('/console/agents')
-                    })
-                  }
-                >
-                  {t('agents.this_deletes_the_agent_revokes_its')}
-                </Confirm>
-              </div>
-            </section>
-          )}
+      <Box
+        role="tabpanel"
+        id="agent-panel-0"
+        aria-labelledby="agent-tab-0"
+        hidden={tab !== 0}
+      >
+        {agent.data && (
           <section className="panel node-panel">
             <div className="panel-heading">
               <div>
@@ -664,6 +652,15 @@ export function AgentDetail({
                 </p>
               </div>
               <div className="action-row compact">
+                {nodes.length > 0 && (
+                  <Button
+                    size="small"
+                    startIcon={<DownloadOutlined />}
+                    onClick={() => downloadAgentTopology(indexedTopology)}
+                  >
+                    {t('agents.wizard_download')}
+                  </Button>
+                )}
                 {!readOnly && enabled && (
                   <>
                     <Button
@@ -693,12 +690,18 @@ export function AgentDetail({
                 )}
               </div>
             </div>
-            <RoutePreview nodes={nodes} />
+            {tab === 0 && <RoutePreview nodes={nodes} />}
             {nodes.length > 0 ? (
               <div className="table-wrap">
                 <Table size="small">
                   <TableHead>
                     <TableRow>
+                      <TableCell
+                        align="center"
+                        sx={{ width: 64, px: 1, fontFamily: 'monospace' }}
+                      >
+                        #
+                      </TableCell>
                       <TableCell>{t('agents.wizard_new_node_name')}</TableCell>
                       <TableCell>{t('agents.coordinates_lat_lng')}</TableCell>
                       <TableCell>{t('agents.free_flow_speed')}</TableCell>
@@ -711,12 +714,21 @@ export function AgentDetail({
                   <TableBody>
                     {nodes.map((node) => (
                       <TableRow key={node._id}>
+                        <TableCell
+                          align="center"
+                          sx={{ px: 1, fontFamily: 'monospace' }}
+                        >
+                          {node.index}
+                        </TableCell>
                         <TableCell>
                           {node.nodeName ? (
                             <>
                               <Typography
                                 variant="body2"
-                                sx={{ fontWeight: 650, overflowWrap: 'anywhere' }}
+                                sx={{
+                                  fontWeight: 650,
+                                  overflowWrap: 'anywhere',
+                                }}
                               >
                                 {node.nodeName}
                               </Typography>
@@ -855,8 +867,82 @@ export function AgentDetail({
               </Empty>
             )}
           </section>
-        </>
-      )}
+        )}
+      </Box>
+      <Box
+        role="tabpanel"
+        id="agent-panel-1"
+        aria-labelledby="agent-tab-1"
+        hidden={tab !== 1}
+      >
+        {agent.data && (
+          <Stack spacing={2}>
+            <AgentConfiguration agent={agent.data} onChanged={agent.reload} />
+            {!readOnly && (
+              <Paper component="section" variant="outlined" sx={{ p: 2 }}>
+                <Stack spacing={1.5}>
+                  <Typography component="h2" variant="h6">
+                    {t('agents.manage_agents')}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {t('agents.last_data_received')}{' '}
+                    {formatDate(
+                      agent.data.health?.lastSubmissionAt ?? undefined,
+                    )}
+                  </Typography>
+                  <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
+                    {mutable && (
+                      <Confirm
+                        title={
+                          enabled
+                            ? t('agents.pause_this_agent')
+                            : t('agents.resume_this_agent')
+                        }
+                        confirmLabel={
+                          enabled ? t('ui.pause') : t('agents.resume_agent')
+                        }
+                        disabled={action.busy}
+                        onConfirm={() =>
+                          action.run(
+                            async () => {
+                              await api(endpoint + '/status', 'PUT', {
+                                enabled: !enabled,
+                              })
+                              reload()
+                            },
+                            enabled
+                              ? t('agents.agent_paused')
+                              : t('agents.agent_resumed'),
+                          )
+                        }
+                      >
+                        {enabled
+                          ? t('agents.device_requests_with_its_api_key')
+                          : t('agents.the_device_can_reconnect_using_its')}
+                      </Confirm>
+                    )}
+                    <Confirm
+                      title={t('agents.delete_this_agent')}
+                      confirmLabel={t('agents.delete_agent')}
+                      danger
+                      disabled={action.busy}
+                      onConfirm={() =>
+                        action.run(async () => {
+                          await api(topology, 'DELETE')
+                          onChanged()
+                          navigate('/console/agents')
+                        })
+                      }
+                    >
+                      {t('agents.this_deletes_the_agent_revokes_its')}
+                    </Confirm>
+                  </Stack>
+                </Stack>
+              </Paper>
+            )}
+          </Stack>
+        )}
+      </Box>
       <CredentialsDialog
         credentials={agentKey}
         onClose={() => setAgentKey(null)}
@@ -969,6 +1055,6 @@ export function AgentDetail({
           </form>
         )}
       </Dialog>
-    </>
+    </Stack>
   )
 }

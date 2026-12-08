@@ -7,12 +7,14 @@ import { PreferencesControls } from '../components/PreferencesControls'
 export function ConsoleHeader({
   name,
   onUpgradePlan,
+  onBackToMap,
   onSettings,
   onLogout,
   loggingOut,
 }: {
   name: string
   onUpgradePlan?: () => void
+  onBackToMap: () => void
   onSettings: () => void
   onLogout: () => void
   loggingOut: boolean
@@ -72,6 +74,7 @@ export function ConsoleHeader({
           <PreferencesControls size="small" />
           <AvatarDropdown
             name={name}
+            onBackToMap={onBackToMap}
             onSettings={onSettings}
             onLogout={onLogout}
             disabled={loggingOut}

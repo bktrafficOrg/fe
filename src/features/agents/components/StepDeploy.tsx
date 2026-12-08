@@ -6,30 +6,61 @@ import {
   Box,
   Button,
   CircularProgress,
+  InputAdornment,
   Stack,
+  TextField,
   Typography,
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../services/http'
-import type { AgentCredentials, AgentStatus, DraftTopology } from '../types'
-import { createAgentTopology } from '../utils/agentTopology'
+import type {
+  Agent,
+  AgentCredentials,
+  DraftTopology,
+  StoredAgentTopology,
+} from '../types'
+import { downloadAgentTopology, hasAgentConnected } from '../utils/agentTopology'
+import { CopyButton } from '../../../components/CopyButton'
+import { Confirm } from '../../../components/ui'
+import { useAction } from '../../../utils/forms'
 
 export type CreatedAgent = AgentCredentials & {
   managedNodes: string[]
   connections: DraftTopology['connections']
+  topology?: StoredAgentTopology
 }
 
+const credentialFieldSx = {
+  flex: 1,
+  minWidth: 0,
+  '& input': { fontFamily: 'monospace' },
+} as const
+
 export function StepDeploy({
-  credentials,
+  agentId,
+  apiKey,
+  onKeyChange,
+  topology,
+  onBack,
   onDone,
 }: {
-  credentials: CreatedAgent
+  agentId: string
+  apiKey?: string
+  onKeyChange: (apiKey: string) => void
+  topology?: StoredAgentTopology
+  onBack: () => void
   onDone: () => void
 }) {
   const { t } = useTranslation()
-  const { agentId, apiKey } = credentials
+  const rotate = useAction()
   const [connected, setConnected] = useState(false)
   const [checkFailed, setCheckFailed] = useState(false)
+  const dockerCommand = [
+    'docker run -d --name bktraffic-agent --network host',
+    '--volume "$PWD/config:/app/config:ro" --volume "$PWD/data:/app/data"',
+    `--env NESTJS_BASE_URL="${window.location.origin}" --env AGENT_ID=${agentId}`,
+    `--env AGENT_API_KEY="${apiKey ?? '<YOUR_API_KEY>'}" bktraffic/edge-agent:latest`,
+  ].join(' \\\n  ')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -38,8 +69,8 @@ export function StepDeploy({
       if (inFlight) return
       inFlight = true
       try {
-        const agent = await api<{ status: AgentStatus | 'WAITING_FOR_DATA' }>(
-          `/agents/${encodeURIComponent(agentId)}/status`,
+        const agent = await api<Agent>(
+          `/agents/${encodeURIComponent(agentId)}`,
           'GET',
           undefined,
           {
@@ -48,7 +79,7 @@ export function StepDeploy({
         )
         if (controller.signal.aborted) return
         setCheckFailed(false)
-        if (agent.status === 'ONLINE') {
+        if (agent.setupCompleted || hasAgentConnected(agent)) {
           window.clearInterval(timer)
           setConnected(true)
         }
@@ -66,28 +97,48 @@ export function StepDeploy({
     }
   }, [agentId])
 
-  function downloadTopology() {
-    const topology = createAgentTopology(
-      credentials.managedNodes,
-      credentials.connections,
-    )
-    const href = URL.createObjectURL(
-      new Blob([JSON.stringify(topology, null, 2) + '\n'], {
-        type: 'application/json',
-      }),
-    )
-    const link = document.createElement('a')
-    link.href = href
-    link.download = 'topology.json'
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(href), 1000)
-  }
-
   return (
     <Stack spacing={2}>
-      <Alert severity="warning">{t('ui.this_key_is_shown_only_once')}</Alert>
+      {apiKey && (
+        <Alert severity="warning">{t('ui.this_key_is_shown_only_once')}</Alert>
+      )}
+      <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 2 }}>
+        <TextField
+          label={t('ui.agent_id')}
+          value={agentId}
+          size="small"
+          sx={credentialFieldSx}
+          slotProps={{
+            input: {
+              readOnly: true,
+              endAdornment: (
+                <InputAdornment position="end">
+                  <CopyButton label={t('ui.copy_agent_id')} value={agentId} />
+                </InputAdornment>
+              ),
+            },
+          }}
+        />
+        <TextField
+          label={t('agents.wizard_agent_key')}
+          value={apiKey ?? ''}
+          placeholder={t('agents.wizard_key_unavailable')}
+          size="small"
+          sx={credentialFieldSx}
+          slotProps={{
+            inputLabel: { shrink: true },
+            input: {
+              readOnly: true,
+              endAdornment: apiKey && (
+                <InputAdornment position="end">
+                  <CopyButton label={t('ui.copy_key')} value={apiKey} />
+                </InputAdornment>
+              ),
+            },
+          }}
+        />
+      </Stack>
+      {rotate.error && <Alert severity="error">{rotate.error}</Alert>}
       <Box>
         <Typography component="h2" variant="h6">
           {t('agents.wizard_deploy')}
@@ -96,24 +147,62 @@ export function StepDeploy({
           {t('agents.wizard_docker_hint')}
         </Typography>
       </Box>
-      <Box
-        component="pre"
+      {!apiKey && (
+        <Stack spacing={1} sx={{ alignItems: 'flex-start' }}>
+          <Typography variant="body2">
+            {t('agents.wizard_resume_key')}
+          </Typography>
+          <Confirm
+            title={t('agents.rotate_this_api_key')}
+            confirmLabel={t('agents.rotate_api_key')}
+            disabled={rotate.busy}
+            onConfirm={() =>
+              rotate.run(async () => {
+                const credentials = await api<AgentCredentials>(
+                  `/agents/${encodeURIComponent(agentId)}/rotate-key`,
+                  'POST',
+                )
+                onKeyChange(credentials.apiKey)
+              })
+            }
+          >
+            {t('agents.the_current_key_will_stop_working')}
+          </Confirm>
+        </Stack>
+      )}
+      <Stack
+        direction="row"
         sx={{
-          m: 0,
           p: 1.5,
           borderRadius: 1,
           bgcolor: 'action.hover',
-          overflowX: 'auto',
-          userSelect: 'all',
+          alignItems: 'flex-start',
+          gap: 1,
         }}
       >
-        {`docker run -d --name bktraffic-agent --env SERVER_URL="${window.location.origin}" --env AGENT_ID=${agentId} --env API_KEY=${apiKey} bktraffic/edge-agent:latest`}
-      </Box>
+        <Box
+          component="pre"
+          sx={{
+            m: 0,
+            flex: 1,
+            minWidth: 0,
+            overflowX: 'auto',
+            userSelect: 'all',
+          }}
+        >
+          {dockerCommand}
+        </Box>
+        <CopyButton
+          label={t('agents.wizard_copy_command')}
+          value={dockerCommand}
+        />
+      </Stack>
       <Button
         size="small"
         variant="outlined"
         startIcon={<DownloadOutlined />}
-        onClick={downloadTopology}
+        disabled={!topology}
+        onClick={() => topology && downloadAgentTopology(topology)}
         sx={{ alignSelf: 'flex-start' }}
       >
         {t('agents.wizard_download')}
@@ -139,9 +228,14 @@ export function StepDeploy({
       </Alert>
       <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
         {!connected && (
-          <Button size="small" onClick={onDone}>
-            {t('agents.wizard_finish_later')}
-          </Button>
+          <>
+            <Button size="small" onClick={onBack}>
+              {t('agents.wizard_topology')}
+            </Button>
+            <Button size="small" onClick={onDone}>
+              {t('agents.wizard_finish_later')}
+            </Button>
+          </>
         )}
         <Button
           size="small"

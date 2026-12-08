@@ -622,6 +622,7 @@ td .MuiButton-root {
 }
 .route-preview {
   position: relative;
+  isolation: isolate;
   height: 242px;
   margin: 0 19px 10px;
   border: 1px solid #eadfcd;
@@ -629,10 +630,12 @@ td .MuiButton-root {
   overflow: hidden;
   background: #f9f5ea;
 }
-.route-preview canvas {
-  display: block;
-  width: 100%;
+.route-preview > [role="region"],
+.route-preview .leaflet-container {
   height: 100%;
+}
+.route-preview .leaflet-container {
+  background: inherit;
 }
 .route-placeholder {
   position: absolute;
@@ -965,6 +968,7 @@ td .MuiButton-root {
   }
 }
 
+.status-connected,
 .status-healthy {
   background: #dfefe1;
   color: #25503b;

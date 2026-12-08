@@ -96,6 +96,7 @@ export default function Console({
         !admin && !isBilling ? () => navigate('/console/billing') : undefined
       }
       onSettings={() => navigate('/console/settings')}
+      onBackToMap={() => navigate('/')}
       onLogout={onLogout}
       loggingOut={loggingOut}
     />

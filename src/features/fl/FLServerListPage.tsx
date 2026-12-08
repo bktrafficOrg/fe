@@ -5,13 +5,23 @@ import {
   Box,
   Button,
   Chip,
+  IconButton,
+  Menu,
+  MenuItem,
+  Divider,
+  ListItemIcon,
   Paper,
   Snackbar,
   Stack,
-  Switch,
   Typography,
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
+import MoreVert from '@mui/icons-material/MoreVert'
+import EditOutlined from '@mui/icons-material/EditOutlined'
+import PauseOutlined from '@mui/icons-material/PauseOutlined'
+import PlayArrowOutlined from '@mui/icons-material/PlayArrowOutlined'
+import { FLServerDeleteDialog } from './FLServerDeleteDialog'
+import DeleteOutlined from '@mui/icons-material/DeleteOutlined'
 import { DataGrid } from '@mui/x-data-grid'
 import type { GridColDef } from '@mui/x-data-grid'
 import { ErrorNote } from '../../components/ui'
@@ -42,23 +52,30 @@ export default function FLServerListPage({
   const inFlight = useRef(new Set<string>())
   const [pending, setPending] = useState<string[]>([])
   const [updates, setUpdates] = useState<Record<string, FLConfig>>({})
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<{
+    text: string
+    severity: 'success' | 'warning'
+  }>()
+  const [removalTarget, setRemovalTarget] = useState<FLServer>()
+  const [deleted, setDeleted] = useState<string[]>([])
   const [adding, setAdding] = useState(false)
   const open = (id: string) =>
     navigate(`${flPagePath}/${encodeURIComponent(id)}`)
   const rows = useMemo(
     () =>
-      (list.data ?? []).map((row) => {
-        const update = updates[row.serverId]
-        return update && update.configVersion > row.configVersion
-          ? {
-              ...row,
-              configVersion: update.configVersion,
-              training_enabled: update.training_enabled,
-            }
-          : row
-      }),
-    [list.data, updates],
+      (list.data ?? [])
+        .filter((row) => !deleted.includes(row.serverId))
+        .map((row) => {
+          const update = updates[row.serverId]
+          return update && update.configVersion > row.configVersion
+            ? {
+                ...row,
+                configVersion: update.configVersion,
+                training_enabled: update.training_enabled,
+              }
+            : row
+        }),
+    [deleted, list.data, updates],
   )
 
   async function toggle(row: FLServer, enabled: boolean) {
@@ -78,11 +95,13 @@ export default function FLServerListPage({
       )
       setUpdates((previous) => ({ ...previous, [id]: updated.config }))
     } catch (error) {
-      setNotice(
-        error instanceof ApiError && error.status === 412
-          ? t('fl.conflict')
-          : message(error),
-      )
+      setNotice({
+        severity: 'warning',
+        text:
+          error instanceof ApiError && error.status === 412
+            ? t('fl.conflict')
+            : message(error),
+      })
     } finally {
       inFlight.current.delete(id)
       setPending([...inFlight.current])
@@ -123,14 +142,27 @@ export default function FLServerListPage({
         pending={pending}
         onOpen={open}
         onToggle={toggle}
+        onDelete={setRemovalTarget}
       />
+      {removalTarget && (
+        <FLServerDeleteDialog
+          server={removalTarget}
+          onClose={() => setRemovalTarget(undefined)}
+          onDeleted={() => {
+            setDeleted((previous) => [...previous, removalTarget.serverId])
+            setRemovalTarget(undefined)
+            list.reload()
+            setNotice({ severity: 'success', text: t('fl.server_deleted') })
+          }}
+        />
+      )}
       <Snackbar
         open={Boolean(notice)}
         autoHideDuration={8000}
-        onClose={() => setNotice('')}
+        onClose={() => setNotice(undefined)}
       >
-        <Alert severity="warning" onClose={() => setNotice('')}>
-          {notice}
+        <Alert severity={notice?.severity} onClose={() => setNotice(undefined)}>
+          {notice?.text}
         </Alert>
       </Snackbar>
     </Stack>
@@ -143,22 +175,28 @@ function FLServerGrid({
   pending,
   onOpen,
   onToggle,
+  onDelete,
 }: {
   rows: FLServer[]
   loading: boolean
   pending: string[]
   onOpen: (id: string) => void
   onToggle: (row: FLServer, enabled: boolean) => void
+  onDelete: (row: FLServer) => void
 }) {
   const { t } = useTranslation()
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; id: string }>()
+  const target = rows.find((row) => row.serverId === menu?.id)
+  const closeMenu = () => setMenu(undefined)
   const columns: GridColDef<FLServer>[] = [
-    { field: 'name', headerName: t('fl.name'), minWidth: 150, flex: 1 },
+    { field: 'name', headerName: t('fl.name'), minWidth: 110, flex: 1 },
     {
       field: 'serverId',
       headerName: t('fl.server_id'),
-      width: 300,
+      minWidth: 180,
+      flex: 1.6,
       renderCell: ({ value }) => (
-        <Typography component="code" variant="caption" title={value}>
+        <Typography component="code" variant="caption" title={value} noWrap>
           {value}
         </Typography>
       ),
@@ -166,7 +204,7 @@ function FLServerGrid({
     {
       field: 'status',
       headerName: t('fl.status'),
-      width: 108,
+      width: 90,
       valueGetter: (_, row) => isOnline(row),
       renderCell: ({ value }) => (
         <Chip
@@ -179,48 +217,37 @@ function FLServerGrid({
     {
       field: 'currentRoundStatus',
       headerName: t('fl.round_status'),
-      minWidth: 132,
+      minWidth: 112,
       flex: 0.7,
       valueFormatter: (value) => value || '—',
     },
     {
       field: 'configVersion',
       headerName: t('fl.config_version'),
-      width: 182,
+      width: 145,
       renderCell: ({ row }) => <VersionChip server={row} />,
     },
     {
       field: 'actions',
       headerName: t('fl.actions'),
-      width: 188,
+      width: 84,
+      align: 'right',
       sortable: false,
       filterable: false,
       renderCell: ({ row, hasFocus }) => (
-        <Stack
-          direction="row"
-          spacing={0.5}
-          sx={{ alignItems: 'center', minHeight: '100%' }}
+        <IconButton
+          size="small"
+          aria-label={t('fl.actions')}
+          aria-haspopup="menu"
+          aria-expanded={menu?.id === row.serverId}
+          tabIndex={hasFocus ? 0 : -1}
+          onClick={(event) => {
+            event.stopPropagation()
+            setMenu({ anchor: event.currentTarget, id: row.serverId })
+          }}
         >
-          <Button
-            size="small"
-            tabIndex={hasFocus ? 0 : -1}
-            onClick={() => onOpen(row.serverId)}
-          >
-            {t('fl.view_edit')}
-          </Button>
-          <Switch
-            size="small"
-            checked={row.training_enabled}
-            disabled={pending.includes(row.serverId)}
-            slotProps={{
-              input: {
-                'aria-label': `${t('fl.training_enabled')} · ${row.name}`,
-                tabIndex: hasFocus ? 0 : -1,
-              },
-            }}
-            onChange={(_, enabled) => onToggle(row, enabled)}
-          />
-        </Stack>
+          <MoreVert fontSize="small" />
+        </IconButton>
       ),
     },
   ]
@@ -236,6 +263,11 @@ function FLServerGrid({
           rows={rows}
           columns={columns}
           getRowId={rowId}
+          onRowClick={({ row }) => onOpen(row.serverId)}
+          onCellKeyDown={({ row, field }, event) => {
+            if (field !== 'actions' && event.key === 'Enter')
+              onOpen(row.serverId)
+          }}
           loading={loading}
           density="compact"
           disableRowSelectionOnClick
@@ -247,9 +279,67 @@ function FLServerGrid({
             paginationDisplayedRows: ({ from, to, count }) =>
               t('fl.page_range', { from, to, count }),
           }}
-          sx={{ border: 0 }}
+          sx={{
+            border: 0,
+            '& .MuiDataGrid-row': { cursor: 'pointer' },
+            '& .MuiDataGrid-row:hover [data-field="name"], & .MuiDataGrid-row:hover [data-field="serverId"]':
+              {
+                color: 'primary.main',
+                textDecoration: 'underline',
+              },
+          }}
         />
       </Box>
+      <Menu
+        open={Boolean(menu && target)}
+        anchorEl={menu?.anchor}
+        onClose={closeMenu}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <MenuItem
+          onClick={() => {
+            closeMenu()
+            if (target) onOpen(target.serverId)
+          }}
+        >
+          <ListItemIcon>
+            <EditOutlined fontSize="small" />
+          </ListItemIcon>
+          {t('fl.view_edit_details')}
+        </MenuItem>
+        <MenuItem
+          disabled={!target || pending.includes(target.serverId)}
+          onClick={() => {
+            closeMenu()
+            if (target) onToggle(target, !target.training_enabled)
+          }}
+        >
+          <ListItemIcon>
+            {target?.training_enabled ? (
+              <PauseOutlined fontSize="small" />
+            ) : (
+              <PlayArrowOutlined fontSize="small" />
+            )}
+          </ListItemIcon>
+          {t(
+            target?.training_enabled ? 'fl.disable_server' : 'fl.enable_server',
+          )}
+        </MenuItem>
+        <Divider />
+        <MenuItem
+          sx={{ color: 'error.main' }}
+          disabled={!target || pending.includes(target.serverId)}
+          onClick={() => {
+            closeMenu()
+            if (target) onDelete(target)
+          }}
+        >
+          <ListItemIcon sx={{ color: 'inherit' }}>
+            <DeleteOutlined fontSize="small" />
+          </ListItemIcon>
+          {t('fl.delete_server')}
+        </MenuItem>
+      </Menu>
     </Paper>
   )
 }

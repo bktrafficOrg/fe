@@ -1,4 +1,16 @@
 export type AgentStatus = 'DRAFT' | 'ONLINE' | 'OFFLINE' | 'PAUSED' | 'REVOKED'
+export type AgentFlMode = 'PUBLIC' | 'PRIVATE'
+export type AgentSignalStatus =
+  | 'CONNECTED'
+  | 'DISCONNECTED'
+  | 'WAITING'
+  | 'INACTIVE'
+  | 'UNCONFIGURED'
+export type TopologyNode = { id: string; name: string }
+export type StoredAgentTopology = {
+  nodes: Record<string, string | TopologyNode>
+  edge_index: [number[], number[]]
+}
 export type NamedRoute = {
   path: [number, number][]
   nodeName: string
@@ -13,6 +25,7 @@ export type DraftTopology = {
     coordinates?: [number, number][]
   }[]
   connections: { source: string; target: string }[]
+  topology?: StoredAgentTopology
 }
 export type AgentHealth = {
   status:
@@ -35,6 +48,11 @@ export type Agent = {
   name?: string
   description?: string
   status: AgentStatus
+  flMode?: AgentFlMode
+  setupCompleted?: boolean
+  controlPlaneConnectedAt?: string | null
+  signalStatus?: AgentSignalStatus
+  lastSeenAt?: string | null
   nodeCount: number
   health: AgentHealth
 }
@@ -53,6 +71,7 @@ export type AgentTopology = {
   nodes: RoadNode[]
   connections?: { source: string; target: string }[]
   nodeAliases?: { id: string; nodeId: string; name: string }[]
+  topology?: StoredAgentTopology
 }
 export type AgentCredentials = { agentId: string; apiKey: string }
 export type AgentStats = {

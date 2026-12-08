@@ -1,4 +1,4 @@
-import { apiResponse } from '../../services/http'
+import { api, apiResponse } from '../../services/http'
 
 export const flApiPath = '/admin/fl-servers'
 export const flPagePath = '/console/admin/fl-servers'
@@ -18,6 +18,8 @@ export type FLServer = {
 }
 
 export type QualityMode = 'ABSOLUTE' | 'RATIO' | 'BOTH' | 'DISABLED'
+export const admissionModes = ['ACCEPT_ALL', 'MANUAL'] as const
+export type AdmissionMode = (typeof admissionModes)[number]
 
 export type FLSettings = {
   round: {
@@ -43,6 +45,7 @@ export type FLSettings = {
 export type FLSnapshot = FLSettings & {
   training_enabled: boolean
   configVersion: number
+  admissionMode?: AdmissionMode
 }
 export type FLConfig = FLSnapshot & { serverId: string }
 export type ConfigResponse = { config: FLConfig; etag: string }
@@ -89,11 +92,24 @@ async function configRequest(
 }
 
 export const getFLConfig = (id: string) => configRequest(id)
+export const rotateFLKey = (id: string) =>
+  api<{ serverId: string; apiKey: string }>(
+    `${serverApiPath(id)}/rotate-key`,
+    'POST',
+  )
+export const deleteFLServer = (id: string) =>
+  api<void>(serverApiPath(id), 'DELETE')
 export const patchFLConfig = (
   id: string,
   patch: Partial<FLSnapshot>,
   etag: string,
 ) => configRequest(id, patch, etag)
+
+export const serverGrantsPath = (id: string) => `${serverApiPath(id)}/grants`
+export const grantFLAccess = (id: string, agentId: string) =>
+  api<void>(serverGrantsPath(id), 'POST', { agentId })
+export const revokeFLAccess = (id: string, agentId: string) =>
+  api<void>(`${serverGrantsPath(id)}/${encodeURIComponent(agentId)}`, 'DELETE')
 
 export function isOnline(server: FLServer, now = Date.now()) {
   return Boolean(

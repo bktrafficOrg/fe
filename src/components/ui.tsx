@@ -50,6 +50,7 @@ export function Badge({ status, label }: { status: string; label?: string }) {
   const { t } = useTranslation()
 
   const statusLabels: Record<string, string> = {
+    CONNECTED: t('ui.connected'),
     HEALTHY: t('ui.healthy'),
     DEGRADED: t('ui.partial_signal_loss'),
     DISCONNECTED: t('ui.disconnected'),

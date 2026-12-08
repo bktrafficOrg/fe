@@ -18,8 +18,16 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import type { ReactNode } from 'react'
-import type { ConfigResponse, FLSettings, QualityMode } from './flApi'
+import { useId, useState, type ReactNode } from 'react'
+import { CronScheduleBuilder } from './CronScheduleBuilder'
+import { FLAgentGrants } from './FLAgentGrants'
+import { admissionModes } from './flApi'
+import type {
+  AdmissionMode,
+  ConfigResponse,
+  FLSettings,
+  QualityMode,
+} from './flApi'
 
 const modes = ['ABSOLUTE', 'RATIO', 'BOTH', 'DISABLED'] as const
 const hasAbsolute = (mode: QualityMode) =>
@@ -37,6 +45,7 @@ const positive = numeric(z.number().positive(), 'fl.positive_number')
 const required = z.string().trim().min(1, { error: 'fl.required' })
 
 const schema = z.object({
+  admissionMode: z.enum(admissionModes),
   round: z
     .object({
       min_clients: positiveInt,
@@ -109,8 +118,6 @@ const roundFields = [
   'min_clients',
   'max_clients',
   'round_timeout_sec',
-  'schedule_cron',
-  'schedule_timezone',
 ] as const
 const fedproxFields = [
   'proximal_mu',
@@ -121,19 +128,24 @@ const fedproxFields = [
 
 export function FLConfiguration({
   snapshot,
+  active,
   save,
   reload,
   conflict,
   loading,
 }: {
   snapshot: ConfigResponse
-  save: (value: FLSettings) => Promise<void>
+  active: boolean
+  save: (value: FLSettings & { admissionMode: AdmissionMode }) => Promise<void>
   reload: () => void
   conflict: boolean
   loading: boolean
 }) {
   const { t } = useTranslation()
   const { config } = snapshot
+  const policyLabel = useId()
+  const configForm = useId()
+  const [scheduleReset, setScheduleReset] = useState(0)
   const { control, handleSubmit, reset, formState } = useForm<
     Fields,
     undefined,
@@ -141,6 +153,7 @@ export function FLConfiguration({
   >({
     resolver: zodResolver(schema),
     defaultValues: {
+      admissionMode: config.admissionMode ?? 'ACCEPT_ALL',
       round: {
         ...config.round,
         min_clients: String(config.round.min_clients),
@@ -162,98 +175,182 @@ export function FLConfiguration({
     },
   })
   const mode = useWatch({ control, name: 'quality_gate.mode' })
+  const admissionMode = useWatch({ control, name: 'admissionMode' })
+  const timeZone = useWatch({ control, name: 'round.schedule_timezone' })
   const { isDirty, isSubmitting } = formState
 
   return (
-    <Stack
-      component="form"
-      noValidate
-      onSubmit={handleSubmit(save)}
-      spacing={1.5}
-    >
+    <Stack spacing={1.5}>
+      <Paper component="section" variant="outlined" sx={{ p: 2 }}>
+        <FormControl disabled={isSubmitting || loading || conflict}>
+          <FormLabel id={policyLabel} sx={{ fontWeight: 700 }}>
+            {t('fl.admission_policy')}
+          </FormLabel>
+          <Controller
+            control={control}
+            name="admissionMode"
+            render={({ field: { ref, ...field } }) => (
+              <RadioGroup {...field} aria-labelledby={policyLabel}>
+                {admissionModes.map((value, index) => (
+                  <FormControlLabel
+                    key={value}
+                    value={value}
+                    control={
+                      <Radio
+                        size="small"
+                        slotProps={{
+                          input: { ref: index === 0 ? ref : undefined },
+                        }}
+                      />
+                    }
+                    sx={{ alignItems: 'flex-start', mr: 0 }}
+                    label={
+                      <>
+                        <Typography
+                          component="span"
+                          variant="body2"
+                          sx={{ display: 'block', fontWeight: 600, mt: 0.75 }}
+                        >
+                          {t(`fl.admission_${value}`)}
+                        </Typography>
+                        <Typography
+                          component="span"
+                          variant="body2"
+                          color="text.secondary"
+                          sx={{ display: 'block' }}
+                        >
+                          {t(`fl.admission_description_${value}`)}
+                        </Typography>
+                      </>
+                    }
+                  />
+                ))}
+              </RadioGroup>
+            )}
+          />
+        </FormControl>
+      </Paper>
+      {active && admissionMode === 'MANUAL' && (
+        <FLAgentGrants
+          serverId={config.serverId}
+          savedManual={config.admissionMode === 'MANUAL'}
+          disabled={isSubmitting || conflict || loading}
+        />
+      )}
       <Stack
-        component="fieldset"
-        disabled={isSubmitting || loading}
+        component="form"
+        id={configForm}
+        noValidate
+        onSubmit={handleSubmit(save)}
         spacing={1.5}
-        sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}
       >
-        <FormSection title={t('fl.round_settings')}>
-          {roundFields.map((field) => (
+        <Stack
+          component="fieldset"
+          disabled={isSubmitting || loading}
+          spacing={1.5}
+          sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}
+        >
+          <FormSection title={t('fl.round_settings')}>
+            {roundFields.map((field) => (
+              <ConfigField
+                key={field}
+                control={control}
+                name={`round.${field}`}
+                numeric
+              />
+            ))}
             <ConfigField
-              key={field}
               control={control}
-              name={`round.${field}`}
-              numeric={!field.startsWith('schedule_')}
+              name="round.schedule_timezone"
+              numeric={false}
             />
-          ))}
-        </FormSection>
-        <FormSection title={t('fl.fedprox_settings')}>
-          {fedproxFields.map((field) => (
-            <ConfigField
-              key={field}
-              control={control}
-              name={`fedprox.${field}`}
-              numeric
-            />
-          ))}
-        </FormSection>
-        <FormSection title={t('fl.quality_gate')}>
-          <FormControl sx={{ gridColumn: '1 / -1' }}>
-            <FormLabel id="fl-quality-mode">{t('fl.mode')}</FormLabel>
             <Controller
               control={control}
-              name="quality_gate.mode"
-              render={({ field }) => (
-                <RadioGroup
-                  {...field}
-                  ref={undefined}
-                  row
-                  aria-labelledby="fl-quality-mode"
-                  sx={{ gap: { xs: 0, md: 1 } }}
-                >
-                  {modes.map((value, index) => (
-                    <FormControlLabel
-                      key={value}
-                      value={value}
-                      control={
-                        <Radio
-                          size="small"
-                          slotProps={{
-                            input: { ref: index === 0 ? field.ref : undefined },
-                          }}
-                        />
-                      }
-                      label={t(`fl.mode_${value}`)}
-                    />
-                  ))}
-                </RadioGroup>
+              name="round.schedule_cron"
+              render={({ field, fieldState }) => (
+                <CronScheduleBuilder
+                  key={scheduleReset}
+                  value={field.value}
+                  timeZone={timeZone}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  inputRef={field.ref}
+                  disabled={isSubmitting || loading}
+                  error={fieldState.error?.message && t(fieldState.error.message)}
+                />
               )}
             />
-          </FormControl>
-          {hasRelative(mode) && (
-            <Alert
-              severity="warning"
-              sx={{ gridColumn: '1 / -1', py: 0, alignItems: 'center' }}
-            >
-              Requires FL Server updated logic to read baseline_loss from Edge
-              Agents
-            </Alert>
-          )}
-          {hasAbsolute(mode) && (
-            <ConfigField
-              name="quality_gate.max_abs_loss"
-              control={control}
-              numeric
-            />
-          )}
-          {hasRelative(mode) && (
-            <ConfigField
-              name="quality_gate.max_loss_ratio_vs_baseline"
-              control={control}
-              numeric
-            />
-          )}
-        </FormSection>
+          </FormSection>
+          <FormSection title={t('fl.fedprox_settings')}>
+            {fedproxFields.map((field) => (
+              <ConfigField
+                key={field}
+                control={control}
+                name={`fedprox.${field}`}
+                numeric
+              />
+            ))}
+          </FormSection>
+          <FormSection title={t('fl.quality_gate')}>
+            <FormControl sx={{ gridColumn: '1 / -1' }}>
+              <FormLabel id="fl-quality-mode">{t('fl.mode')}</FormLabel>
+              <Controller
+                control={control}
+                name="quality_gate.mode"
+                render={({ field }) => (
+                  <RadioGroup
+                    {...field}
+                    ref={undefined}
+                    row
+                    aria-labelledby="fl-quality-mode"
+                    sx={{ gap: { xs: 0, md: 1 } }}
+                  >
+                    {modes.map((value, index) => (
+                      <FormControlLabel
+                        key={value}
+                        value={value}
+                        control={
+                          <Radio
+                            size="small"
+                            slotProps={{
+                              input: {
+                                ref: index === 0 ? field.ref : undefined,
+                              },
+                            }}
+                          />
+                        }
+                        label={t(`fl.mode_${value}`)}
+                      />
+                    ))}
+                  </RadioGroup>
+                )}
+              />
+            </FormControl>
+            {hasRelative(mode) && (
+              <Alert
+                severity="warning"
+                sx={{ gridColumn: '1 / -1', py: 0, alignItems: 'center' }}
+              >
+                Requires FL Server updated logic to read baseline_loss from Edge
+                Agents
+              </Alert>
+            )}
+            {hasAbsolute(mode) && (
+              <ConfigField
+                name="quality_gate.max_abs_loss"
+                control={control}
+                numeric
+              />
+            )}
+            {hasRelative(mode) && (
+              <ConfigField
+                name="quality_gate.max_loss_ratio_vs_baseline"
+                control={control}
+                numeric
+              />
+            )}
+          </FormSection>
+        </Stack>
       </Stack>
       <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
         {conflict ? (
@@ -263,7 +360,10 @@ export function FLConfiguration({
         ) : (
           <Button
             size="small"
-            onClick={() => reset()}
+            onClick={() => {
+              reset()
+              setScheduleReset((version) => version + 1)
+            }}
             disabled={!isDirty || isSubmitting}
           >
             {t('fl.reset')}
@@ -272,6 +372,7 @@ export function FLConfiguration({
         <Button
           size="small"
           type="submit"
+          form={configForm}
           variant="contained"
           disabled={!isDirty || isSubmitting || conflict || loading}
         >

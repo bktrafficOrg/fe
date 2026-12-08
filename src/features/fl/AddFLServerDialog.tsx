@@ -7,9 +7,11 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  InputAdornment,
   Stack,
   TextField,
 } from '@mui/material'
+import { CopyButton } from '../../components/CopyButton'
 import { ErrorNote } from '../../components/ui'
 import { api } from '../../services/http'
 import { field, submitForm, useAction } from '../../utils/forms'
@@ -28,7 +30,6 @@ export function AddFLServerDialog({
 }) {
   const { t } = useTranslation()
   const create = useAction()
-  const copy = useAction()
   const [server, setServer] = useState<RegisteredServer>()
   return (
     <Dialog
@@ -58,7 +59,7 @@ export function AddFLServerDialog({
         </DialogTitle>
         <DialogContent>
           <Stack spacing={1.5} sx={{ pt: 0.5 }}>
-            <ErrorNote error={create.error || copy.error} />
+            <ErrorNote error={create.error} />
             {server ? (
               <>
                 <Alert severity="info">{t('fl.copy_key_once')}</Alert>
@@ -66,13 +67,39 @@ export function AddFLServerDialog({
                   size="small"
                   label={t('fl.server_id')}
                   value={server.serverId}
-                  slotProps={{ input: { readOnly: true } }}
+                  sx={{ '& input': { fontFamily: 'monospace' } }}
+                  slotProps={{
+                    input: {
+                      readOnly: true,
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <CopyButton
+                            label={t('fl.copy_server_id')}
+                            value={server.serverId}
+                          />
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
                 />
                 <TextField
                   size="small"
                   label={t('fl.server_api_key')}
                   value={server.apiKey}
-                  slotProps={{ input: { readOnly: true } }}
+                  sx={{ '& input': { fontFamily: 'monospace' } }}
+                  slotProps={{
+                    input: {
+                      readOnly: true,
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <CopyButton
+                            label={t('fl.copy_key')}
+                            value={server.apiKey}
+                          />
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
                 />
               </>
             ) : (
@@ -94,26 +121,13 @@ export function AddFLServerDialog({
             {t('common.dismiss')}
           </Button>
           {server ? (
-            <>
-              <Button
-                size="small"
-                onClick={() =>
-                  void copy.run(
-                    () => navigator.clipboard.writeText(server.apiKey),
-                    t('fl.key_copied'),
-                  )
-                }
-              >
-                {copy.success || t('fl.copy_key')}
-              </Button>
-              <Button
-                size="small"
-                variant="contained"
-                onClick={() => onOpen(server.serverId)}
-              >
-                {t('fl.view_edit')}
-              </Button>
-            </>
+            <Button
+              size="small"
+              variant="contained"
+              onClick={() => onOpen(server.serverId)}
+            >
+              {t('fl.view_edit')}
+            </Button>
           ) : (
             <Button
               size="small"

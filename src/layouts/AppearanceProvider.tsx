@@ -36,7 +36,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
               }
             : {
                 mode,
-                primary: { main: '#a23e1b', contrastText: '#fff' },
+                primary: { main: '#A33E1B', contrastText: '#fff' },
                 error: { main: '#a62928' },
                 text: { primary: '#24251f', secondary: '#625e54' },
               },

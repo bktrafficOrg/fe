@@ -19,6 +19,7 @@ import LanguageOutlined from '@mui/icons-material/LanguageOutlined'
 import LightModeOutlined from '@mui/icons-material/LightModeOutlined'
 import LoginOutlined from '@mui/icons-material/LoginOutlined'
 import LogoutOutlined from '@mui/icons-material/LogoutOutlined'
+import MapOutlined from '@mui/icons-material/MapOutlined'
 import PersonAddAltOutlined from '@mui/icons-material/PersonAddAltOutlined'
 import PersonOutlined from '@mui/icons-material/PersonOutlined'
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined'
@@ -29,6 +30,7 @@ import { usePreferences } from '../store/preferences'
 type AccountMenuProps = (
   | {
       name: string
+      onBackToMap?: () => void
       onSettings: () => void
       onLogout: () => void
       disabled?: boolean
@@ -60,6 +62,15 @@ export function AvatarDropdown(props: AccountMenuProps) {
         },
       ]
     : [
+        ...(props.onBackToMap
+          ? [
+              {
+                label: 'console.back_to_map',
+                Icon: MapOutlined,
+                run: props.onBackToMap,
+              },
+            ]
+          : []),
         {
           label: onAbout ? 'traffic_map.profile' : 'console.profile_settings',
           Icon: onAbout ? PersonOutlined : SettingsOutlined,

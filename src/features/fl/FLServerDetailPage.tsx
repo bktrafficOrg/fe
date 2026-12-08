@@ -6,6 +6,8 @@ import {
   Box,
   Button,
   LinearProgress,
+  Chip,
+  Paper,
   Snackbar,
   Stack,
   Tab,
@@ -15,8 +17,10 @@ import {
 import { ErrorNote } from '../../components/ui'
 import { useResource } from '../../hooks/useApi'
 import { ApiError } from '../../services/http'
-import { message } from '../../utils/forms'
+import { message, useAction } from '../../utils/forms'
 import { FLConfiguration } from './FLConfiguration'
+import { FLServerCredentials } from './FLServerCredentials'
+import { FLServerDeleteDialog } from './FLServerDeleteDialog'
 import { FLAuditHistory, FLOverview } from './FLServerPanels'
 import {
   flApiPath,
@@ -25,7 +29,7 @@ import {
   getFLConfig,
   patchFLConfig,
 } from './flApi'
-import type { ConfigResponse, FLServer, FLSettings } from './flApi'
+import type { ConfigResponse, FLServer, FLSnapshot } from './flApi'
 
 const tabs = ['overview', 'configuration', 'audit_history'] as const
 
@@ -38,6 +42,8 @@ export default function FLServerDetailPage({
 }) {
   const { t } = useTranslation()
   const [tab, setTab] = useState(0)
+  const [deleting, setDeleting] = useState(false)
+  const mutation = useAction()
   const summaries = useResource<FLServer[]>(
     flApiPath,
     tab === 0 ? flPollMs : undefined,
@@ -76,20 +82,22 @@ export default function FLServerDetailPage({
     }
   }, [serverId, request])
 
-  async function save(values: FLSettings) {
+  async function save(values: Partial<FLSnapshot>) {
     if (!snapshot || conflict || loading) return
-    try {
-      setSnapshot(await patchFLConfig(serverId, values, snapshot.etag))
-      setNotice({ text: t('fl.saved'), severity: 'success' })
-      summaries.reload()
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 412) {
-        setConflict(true)
-        setNotice({ text: t('fl.conflict'), severity: 'warning' })
-      } else {
-        setNotice({ text: message(error), severity: 'error' })
+    await mutation.run(async () => {
+      try {
+        setSnapshot(await patchFLConfig(serverId, values, snapshot.etag))
+        setNotice({ text: t('fl.saved'), severity: 'success' })
+        summaries.reload()
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 412) {
+          setConflict(true)
+          setNotice({ text: t('fl.conflict'), severity: 'warning' })
+        } else {
+          setNotice({ text: message(error), severity: 'error' })
+        }
       }
-    }
+    })
   }
 
   return (
@@ -106,14 +114,6 @@ export default function FLServerDetailPage({
       <Box>
         <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
           {server?.name ?? t('fl.server_details')}
-        </Typography>
-        <Typography
-          component="code"
-          variant="body2"
-          color="text.secondary"
-          sx={{ overflowWrap: 'anywhere' }}
-        >
-          {serverId}
         </Typography>
       </Box>
       <Tabs
@@ -170,16 +170,80 @@ export default function FLServerDetailPage({
           </Button>
         )}
         {snapshot && (
-          <FLConfiguration
-            key={snapshot.etag}
-            snapshot={snapshot}
-            save={save}
-            reload={() => setRequest((value) => value + 1)}
-            conflict={conflict}
-            loading={loading}
-          />
+          <Stack spacing={2}>
+            {tab === 1 && (
+              <FLServerCredentials key={serverId} serverId={serverId} />
+            )}
+            <FLConfiguration
+              key={snapshot.etag}
+              snapshot={snapshot}
+              active={tab === 1}
+              save={save}
+              reload={() => setRequest((value) => value + 1)}
+              conflict={conflict}
+              loading={loading || mutation.busy}
+            />
+            <Paper variant="outlined" sx={{ p: 2 }}>
+              <Stack spacing={1.5}>
+                <Stack
+                  direction="row"
+                  sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap' }}
+                >
+                  <Typography component="h2" variant="h6">
+                    {t('fl.lifecycle')}
+                  </Typography>
+                  <Chip
+                    size="small"
+                    label={t(
+                      snapshot.config.training_enabled
+                        ? 'fl.training_running'
+                        : 'fl.training_paused',
+                    )}
+                  />
+                </Stack>
+                <Typography variant="body2" color="text.secondary">
+                  {t('fl.pause_description')}
+                </Typography>
+                <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
+                  <Button
+                    variant="contained"
+                    size="small"
+                    loading={mutation.busy}
+                    disabled={conflict || loading}
+                    onClick={() =>
+                      void save({
+                        training_enabled: !snapshot.config.training_enabled,
+                      })
+                    }
+                  >
+                    {t(
+                      snapshot.config.training_enabled
+                        ? 'fl.disable_server'
+                        : 'fl.enable_server',
+                    )}
+                  </Button>
+                  <Button
+                    color="error"
+                    variant="outlined"
+                    size="small"
+                    disabled={!server || mutation.busy}
+                    onClick={() => setDeleting(true)}
+                  >
+                    {t('fl.delete_server')}
+                  </Button>
+                </Stack>
+              </Stack>
+            </Paper>
+          </Stack>
         )}
       </Box>
+      {deleting && server && (
+        <FLServerDeleteDialog
+          server={server}
+          onClose={() => setDeleting(false)}
+          onDeleted={() => navigate(flPagePath)}
+        />
+      )}
       <Box
         role="tabpanel"
         id="fl-panel-2"

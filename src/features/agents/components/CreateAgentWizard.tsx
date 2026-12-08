@@ -18,9 +18,15 @@ import { useTranslation } from 'react-i18next'
 import { useResource } from '../../../hooks/useApi'
 import { api, ApiError } from '../../../services/http'
 import { useAction } from '../../../utils/forms'
-import type { Agent, DraftTopology } from '../types'
+import type { Agent, AgentFlMode, DraftTopology } from '../types'
+import {
+  createAgentTopology,
+  needsAgentSetup,
+  normalizeAgentTopology,
+} from '../utils/agentTopology'
 import { StepTopology } from './StepTopology'
 import { StepDeploy, type CreatedAgent } from './StepDeploy'
+import { AgentModeSelector } from './AgentModeSelector'
 
 const agentList = '/console/agents'
 const actionSx = { borderRadius: 1 } as const
@@ -37,14 +43,18 @@ export default function CreateAgentWizard({
   const { t } = useTranslation()
   const theme = useTheme()
   const narrow = useMediaQuery(theme.breakpoints.down('sm'))
-  const [resumeId] = useState(() =>
-    new URLSearchParams(window.location.search).get('draft'),
-  )
+  const [resumeId] = useState(() => {
+    const query = new URLSearchParams(window.location.search)
+    return query.get('resume') ?? query.get('draft')
+  })
   const [agentId, setAgentId] = useState(resumeId)
-  const [activeStep, setActiveStep] = useState(resumeId ? 1 : 0)
+  const [step, setActiveStep] = useState<number>()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [credentials, setCredentials] = useState<CreatedAgent | null>(null)
+  const [savedMode, setSavedMode] = useState<AgentFlMode>()
+  const [selectedMode, setSelectedMode] = useState<AgentFlMode>()
+  const [activated, setActivated] = useState(false)
+  const [apiKey, setApiKey] = useState<string>()
   const [saving, setSaving] = useState(false)
   const mutationRunning = useRef(false)
   const action = useAction()
@@ -52,16 +62,45 @@ export default function CreateAgentWizard({
   const resume = useResource<Agent>(
     resumeId ? '/agents/' + encodeURIComponent(resumeId) : null,
   )
-  const draftConfirmed = !resumeId || resume.data?.status === 'DRAFT'
+  const persistedMode = savedMode ?? resume.data?.flMode ?? 'PUBLIC'
+  const flMode = selectedMode ?? persistedMode
+  const setupAvailable =
+    !resumeId || (resume.data && needsAgentSetup(resume.data))
+  const isDraft = !activated && (!resumeId || resume.data?.status === 'DRAFT')
+  const activeStep =
+    step ?? (resumeId ? (!isDraft && resume.data?.nodeCount ? 2 : 1) : 0)
   const topology = useResource<DraftTopology>(
-    activeStep === 1 && draftConfirmed && endpoint ? endpoint + '/nodes' : null,
+    setupAvailable && endpoint ? endpoint + '/nodes' : null,
   )
+  const nodeNames = new Map(
+    topology.data?.nodes.map(({ nodeId, name }) => [
+      nodeId,
+      name === nodeId ? '' : name,
+    ]),
+  )
+  const downloadTopology =
+    topology.data &&
+    (topology.data.topology
+      ? normalizeAgentTopology(topology.data.topology, nodeNames)
+      : createAgentTopology(
+          topology.data.nodes.map(({ nodeId }) => nodeId),
+          topology.data.connections,
+          nodeNames,
+        ))
   const busy = saving || action.busy
   const finish = () => navigate(agentList)
 
   function createDraft() {
-    if (agentId) {
-      setActiveStep(1)
+    if (endpoint) {
+      if (flMode === persistedMode) {
+        setActiveStep(1)
+        return
+      }
+      void action.run(async () => {
+        await api(endpoint + '/config', 'PATCH', { flMode })
+        setSavedMode(flMode)
+        setActiveStep(1)
+      })
       return
     }
     if (quotaFull || !name.trim()) return
@@ -70,8 +109,10 @@ export default function CreateAgentWizard({
         const draft = await api<{ agentId: string }>('/agents', 'POST', {
           name: name.trim(),
           ...(description.trim() && { description: description.trim() }),
+          flMode,
         })
         setAgentId(draft.agentId)
+        setSavedMode(flMode)
         setActiveStep(1)
         onCreated()
       } catch (error) {
@@ -92,7 +133,12 @@ export default function CreateAgentWizard({
     mutationRunning.current = true
     setSaving(true)
     try {
-      await api(endpoint + path, method, await data)
+      const result = await api<{ apiKey?: string } | undefined>(
+        path,
+        method,
+        data,
+      )
+      if (result?.apiKey) setApiKey(result.apiKey)
       topology.reload()
     } finally {
       mutationRunning.current = false
@@ -108,20 +154,26 @@ export default function CreateAgentWizard({
       mutationRunning.current
     )
       return
+    if (!isDraft) {
+      setActiveStep(2)
+      return
+    }
     void action.run(async () => {
       const result = await api<CreatedAgent>(endpoint + '/status', 'PUT', {
         status: 'WAITING_FOR_DATA',
       })
       if (!result?.agentId || !result.apiKey)
         throw new Error(t('agents.the_server_did_not_confirm_the'))
-      setCredentials(result)
+      setActivated(true)
+      setApiKey(result.apiKey)
       setActiveStep(2)
+      topology.reload()
       onCreated()
     })
   }
 
   function cancel() {
-    if (!endpoint) {
+    if (!endpoint || !isDraft) {
       finish()
       return
     }
@@ -154,6 +206,34 @@ export default function CreateAgentWizard({
       <Stepper
         activeStep={activeStep}
         orientation={narrow ? 'vertical' : 'horizontal'}
+        sx={(theme) => ({
+          '& .MuiStepIcon-root': {
+            color: 'grey.300',
+            '& .MuiStepIcon-text': { fill: theme.palette.grey[800] },
+            '&.Mui-active': {
+              color: 'grey.700',
+              '& .MuiStepIcon-text': { fill: theme.palette.common.white },
+            },
+            '&.Mui-completed': {
+              color:
+                theme.palette.mode === 'dark' ? 'primary.dark' : 'primary.main',
+              // MUI's completed icon uses a cutout for the checkmark.
+              backgroundImage: `radial-gradient(circle closest-side, ${theme.palette.common.white} 75%, transparent 75%)`,
+            },
+          },
+          '& .MuiStepLabel-label': {
+            color: 'text.secondary',
+            '&.Mui-active': { color: 'text.primary', fontWeight: 600 },
+            '&.Mui-completed': { color: 'text.primary' },
+          },
+          '& .MuiStepConnector-line': {
+            borderColor: theme.palette.mode === 'dark' ? 'grey.600' : 'grey.400',
+          },
+          '& .MuiStepConnector-root.Mui-completed .MuiStepConnector-line': {
+            borderColor:
+              theme.palette.mode === 'dark' ? 'primary.dark' : 'primary.main',
+          },
+        })}
       >
         {['basic', 'topology', 'deploy'].map((step) => (
           <Step key={step}>
@@ -178,17 +258,22 @@ export default function CreateAgentWizard({
           {t('agents.wizard_quota_full')}
         </Alert>
       )}
-      {resumeId && !draftConfirmed && (
+      {resumeId && !setupAvailable && (
         <Alert severity={resume.loading ? 'info' : 'error'}>
           {resume.loading
             ? t('console.loading_page')
-            : resume.error || t('agents.wizard_draft_unavailable')}
+            : resume.error || t('agents.wizard_setup_unavailable')}
         </Alert>
       )}
-      {draftConfirmed && (
+      {setupAvailable && (
         <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 } }}>
           <Stack spacing={2} useFlexGap>
             {action.error && <Alert severity="error">{action.error}</Alert>}
+            {activeStep > 0 && resume.data?.name && (
+              <Typography component="h2" variant="h6">
+                {resume.data.name}
+              </Typography>
+            )}
             {activeStep === 0 && (
               <Stack
                 component="form"
@@ -219,6 +304,11 @@ export default function CreateAgentWizard({
                   disabled={!!agentId || busy}
                   slotProps={{ htmlInput: { maxLength: 500 } }}
                 />
+                <AgentModeSelector
+                  value={flMode}
+                  onChange={setSelectedMode}
+                  disabled={busy}
+                />
               </Stack>
             )}
             {activeStep === 1 && (
@@ -245,22 +335,31 @@ export default function CreateAgentWizard({
                     connections={topology.data.connections}
                     disabled={busy || topology.loading || !!topology.error}
                     onAddNode={({ nodeName, ...route }) =>
-                      saveTopology('/nodes', 'POST', {
-                        ...route,
-                        name: nodeName,
-                      })
+                      isDraft
+                        ? saveTopology(endpoint + '/nodes', 'POST', {
+                            ...route,
+                            name: nodeName,
+                          })
+                        : saveTopology(endpoint + '/routes', 'POST', {
+                            ...route,
+                            nodeName,
+                          })
                     }
-                    onRemoveNode={(nodeId) =>
-                      saveTopology(
-                        '/nodes/' + encodeURIComponent(nodeId),
+                    onRemoveNode={async (nodeId) => {
+                      await saveTopology(
+                        (isDraft ? endpoint : `/topology${endpoint}`) +
+                          '/nodes/' +
+                          encodeURIComponent(nodeId),
                         'DELETE',
                       )
-                    }
+                      if (!isDraft && topology.data?.nodes.length === 1)
+                        setApiKey(undefined)
+                    }}
                     onAddConnection={(edge) =>
-                      saveTopology('/connections', 'POST', edge)
+                      saveTopology(endpoint + '/connections', 'POST', edge)
                     }
                     onRemoveConnection={(edge) =>
-                      saveTopology('/connections', 'DELETE', edge)
+                      saveTopology(endpoint + '/connections', 'DELETE', edge)
                     }
                   />
                 ) : (
@@ -272,8 +371,20 @@ export default function CreateAgentWizard({
                 )}
               </>
             )}
-            {activeStep === 2 && credentials && (
-              <StepDeploy credentials={credentials} onDone={finish} />
+            {activeStep === 2 && agentId && (
+              <>
+                {topology.error && (
+                  <Alert severity="error">{topology.error}</Alert>
+                )}
+                <StepDeploy
+                  agentId={agentId}
+                  apiKey={apiKey}
+                  onKeyChange={setApiKey}
+                  topology={downloadTopology}
+                  onBack={() => setActiveStep(1)}
+                  onDone={finish}
+                />
+              </>
             )}
             {activeStep === 1 && <Divider sx={{ my: 1 }} />}
             {activeStep < 2 && (
@@ -291,7 +402,11 @@ export default function CreateAgentWizard({
                   onClick={cancel}
                   sx={actionSx}
                 >
-                  {t('agents.wizard_cancel')}
+                  {t(
+                    isDraft
+                      ? 'agents.wizard_cancel'
+                      : 'agents.wizard_finish_later',
+                  )}
                 </Button>
                 {activeStep === 1 && (
                   <Button

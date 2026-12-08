@@ -183,8 +183,14 @@ function configChanges(oldValues: FLSnapshot, newValues: FLSnapshot) {
     }
   }
   compare(
-    { training_enabled: oldValues.training_enabled },
-    { training_enabled: newValues.training_enabled },
+    {
+      training_enabled: oldValues.training_enabled,
+      admission_policy: oldValues.admissionMode ?? 'ACCEPT_ALL',
+    },
+    {
+      training_enabled: newValues.training_enabled,
+      admission_policy: newValues.admissionMode ?? 'ACCEPT_ALL',
+    },
   )
   for (const section of ['round', 'fedprox', 'quality_gate'] as const) {
     compare(oldValues[section], newValues[section])
@@ -208,6 +214,8 @@ export function FLAuditHistory({ serverId }: { serverId: string }) {
   function valueLabel(value: unknown) {
     if (typeof value === 'boolean')
       return t(value ? 'fl.enabled' : 'fl.disabled')
+    if (value === 'ACCEPT_ALL' || value === 'MANUAL')
+      return t(`fl.admission_${value}`)
     return value == null ? '—' : String(value)
   }
 
