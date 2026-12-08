@@ -11,6 +11,7 @@ import {
   Stack,
   TextField,
 } from '@mui/material'
+import { FLServerDeployment } from './FLServerDeployment'
 import { CopyButton } from '../../components/CopyButton'
 import { ErrorNote } from '../../components/ui'
 import { api } from '../../services/http'
@@ -34,7 +35,7 @@ export function AddFLServerDialog({
   return (
     <Dialog
       open
-      maxWidth="sm"
+      maxWidth="md"
       fullWidth
       onClose={() => {
         if (!create.busy) onClose()
@@ -101,6 +102,7 @@ export function AddFLServerDialog({
                     },
                   }}
                 />
+                <FLServerDeployment serverId={server.serverId} apiKey={server.apiKey} />
               </>
             ) : (
               <TextField

@@ -42,6 +42,16 @@ export type AgentHealth = {
     lastSubmissionAt: string | null
   }[]
 }
+export type AgentTrainingMetrics = {
+  roundId: number
+  schemaVersion: string
+  timestamp: string
+  trainLoss: number
+  baselineLoss?: number
+  valLoss?: number
+  mae?: number
+  rmse?: number
+}
 export type Agent = {
   agentId: string
   ownerId: string | null
@@ -51,9 +61,11 @@ export type Agent = {
   flMode?: AgentFlMode
   setupCompleted?: boolean
   controlPlaneConnectedAt?: string | null
+  schemaVersion: string
   signalStatus?: AgentSignalStatus
   lastSeenAt?: string | null
   nodeCount: number
+  latestTrainingMetrics?: AgentTrainingMetrics | null
   health: AgentHealth
 }
 export type RoadNode = {

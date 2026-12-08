@@ -62,21 +62,3 @@ export function normalizeAgentTopology(
   )
   return { nodes: Object.fromEntries(nodes), edge_index: topology.edge_index }
 }
-
-export function downloadAgentTopology(topology: StoredAgentTopology) {
-  const href = URL.createObjectURL(
-    new Blob(
-      [JSON.stringify(normalizeAgentTopology(topology), null, 2) + '\n'],
-      {
-        type: 'application/json',
-      },
-    ),
-  )
-  const link = document.createElement('a')
-  link.href = href
-  link.download = 'topology.json'
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(href), 1000)
-}

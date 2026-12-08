@@ -1,0 +1,41 @@
+import { DockerDeployment } from '../../../components/DockerDeployment'
+
+const options = [
+  ['LOCAL_INGEST_PORT', '8080', 'port'],
+  ['TIMEZONE', 'Asia/Ho_Chi_Minh', 'timezone'],
+  ['GRPC_FL_SERVER', '', 'grpc'],
+  ['RAW_RETENTION_DAYS', '3', 'raw_retention'],
+  ['AGGREGATE_RETENTION_DAYS', '14', 'aggregate_retention'],
+  ['METADATA_SYNC_SECONDS', '30', 'metadata'],
+  ['TRAINING_POLL_SECONDS', '30', 'training'],
+] as const
+
+export function AgentDeployment({
+  agentId,
+  apiKey,
+}: {
+  agentId: string
+  apiKey?: string
+}) {
+  return (
+    <DockerDeployment
+      tags={import.meta.env.VITE_EDGE_AGENT_TAGS}
+      image={
+        import.meta.env.VITE_EDGE_AGENT_IMAGE ||
+        'ghcr.io/bktrafficorg/bktraffic-edge-agent'
+      }
+      service="edge-agent"
+      container="bktraffic-edge-agent"
+      port="127.0.0.1:8080:8080"
+      directory="bktraffic-data"
+      mount="/app/data"
+      credentials={{
+        AGENT_ID: agentId,
+        AGENT_API_KEY: apiKey ?? '<YOUR_API_KEY>',
+        LOCAL_INGEST_HOST: '0.0.0.0',
+      }}
+      apiKey={apiKey}
+      options={options}
+    />
+  )
+}

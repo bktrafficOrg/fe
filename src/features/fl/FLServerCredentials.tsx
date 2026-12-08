@@ -8,6 +8,7 @@ import {
   Typography,
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
+import { FLServerDeployment } from './FLServerDeployment'
 import { CopyButton } from '../../components/CopyButton'
 import { Confirm } from '../../components/ui'
 import { useAction } from '../../utils/forms'
@@ -72,6 +73,7 @@ export function FLServerCredentials({ serverId }: { serverId: string }) {
         >
           {t('fl.rotate_warning')}
         </Confirm>
+        <FLServerDeployment serverId={serverId} apiKey={key} />
       </Stack>
     </Paper>
   )

@@ -50,11 +50,17 @@ function App() {
   const { t } = useTranslation()
 
   const [rawPath, setPath] = useState(locationPath)
-  const legacyApprovals = approvalsRoutes.has(rawPath)
-  const path = legacyApprovals
-    ? '/console/admin/users'
-    : (aliases[rawPath] ?? rawPath)
   const [profile, setProfile] = useState<Profile | null>(null)
+  const legacyApprovals = approvalsRoutes.has(rawPath)
+  const consoleEntry = rawPath === '/console' || rawPath === '/console/overview'
+  const path =
+    consoleEntry && profile
+      ? profile.role === 'ADMIN'
+        ? adminHome
+        : '/console/agents'
+      : legacyApprovals
+        ? '/console/admin/users'
+        : (aliases[rawPath] ?? rawPath)
   const [checked, setChecked] = useState(false)
   const [error, setError] = useState('')
   const [toast, setToast] = useState(0)
@@ -113,11 +119,6 @@ function App() {
       } else if (path === '/auth/login' && profile) {
         takePostLoginRedirect()
         navigate(getLoginRedirect(), true)
-      } else if (
-        (path === '/console' || path === '/console/overview') &&
-        profile?.role === 'ADMIN'
-      ) {
-        navigate(adminHome + window.location.search, true)
       }
     })
     return () => {

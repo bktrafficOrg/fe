@@ -1,0 +1,220 @@
+import { useState } from 'react'
+import ExpandMore from '@mui/icons-material/ExpandMore'
+import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
+  Box,
+  MenuItem,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
+} from '@mui/material'
+import { useTranslation } from 'react-i18next'
+import { CopyButton } from './CopyButton'
+
+type Mode = 'cli' | 'compose'
+const shell = (value: string) => "'" + value.replaceAll("'", "'\"'\"'") + "'"
+const yaml = (value: string) => JSON.stringify(value.replace(/\$/g, () => '$$'))
+
+export function DockerDeployment({
+  image,
+  tags,
+  service,
+  container,
+  port,
+  directory,
+  mount,
+  credentials,
+  apiKey,
+  options,
+  useHostGateway = false,
+  prompt = 'agents.deploy_paste',
+}: {
+  image: string
+  tags?: string
+  service: string
+  container: string
+  port: string
+  directory: string
+  mount: string
+  credentials: Record<string, string>
+  apiKey?: string
+  options: readonly (readonly [string, string, string])[]
+  useHostGateway?: boolean
+  prompt?: string
+}) {
+  const { t } = useTranslation()
+  const [mode, setMode] = useState<Mode>('cli')
+  const configuredTags = [
+    ...new Set(
+      tags
+        ?.split(',')
+        .map((tag) => tag.trim())
+        .filter(Boolean),
+    ),
+  ]
+  const versions = configuredTags.length ? configuredTags : ['v1', 'latest']
+  const [selectedTag, setSelectedTag] = useState(() =>
+    versions.includes('v1') ? 'v1' : versions[0],
+  )
+  const repository = image
+    .trim()
+    .split('@', 1)[0]
+    .replace(/:[^/:]+$/, '')
+  const imageReference = `${repository}:${selectedTag}`
+  const backend = new URL(
+    import.meta.env.VITE_BACKEND_URL ||
+      import.meta.env.VITE_API_BASE_URL ||
+      window.location.origin,
+    window.location.origin,
+  )
+  const hostGateway =
+    useHostGateway && ['localhost', '127.0.0.1'].includes(backend.hostname)
+  if (hostGateway) backend.hostname = 'host.docker.internal'
+  const baseUrl =
+    backend.origin + backend.pathname.replace(/\/+$/, '').replace(/\/api$/, '')
+  const environment = { ...credentials, NESTJS_BASE_URL: baseUrl }
+  const command =
+    mode === 'cli'
+      ? [
+          `mkdir -p ${directory} && docker run -d`,
+          `--name ${container}`,
+          '--restart unless-stopped',
+          '--user "$(id -u):$(id -g)"',
+          `-p ${port}`,
+          ...(hostGateway
+            ? ['--add-host=host.docker.internal:host-gateway']
+            : []),
+          ...Object.entries(environment).map(
+            ([key, value]) => `-e ${key}=${shell(value)}`,
+          ),
+          `-v "$(pwd)/${directory}:${mount}"`,
+          shell(imageReference),
+        ].join(' \\\n  ')
+      : [
+          `mkdir -p ${directory} && BKTRAFFIC_UID="$(id -u)" BKTRAFFIC_GID="$(id -g)" docker compose -f - up -d <<'BKTRAFFIC_COMPOSE'`,
+          'services:',
+          `  ${service}:`,
+          `    image: ${yaml(imageReference)}`,
+          `    container_name: ${container}`,
+          '    restart: unless-stopped',
+          '    user: "${BKTRAFFIC_UID}:${BKTRAFFIC_GID}"',
+          '    ports:',
+          `      - "${port}"`,
+          ...(hostGateway
+            ? ['    extra_hosts: ["host.docker.internal:host-gateway"]']
+            : []),
+          '    environment:',
+          ...Object.entries(environment).map(
+            ([key, value]) => `      ${key}: ${yaml(value)}`,
+          ),
+          '    volumes:',
+          `      - ./${directory}:${mount}`,
+          'BKTRAFFIC_COMPOSE',
+        ].join('\n')
+
+  return (
+    <Stack spacing={1} sx={{ minWidth: 0, width: '100%' }}>
+      <Typography component="h2" variant="h6">
+        {t('agents.deployment_guide')}
+      </Typography>
+      <Typography variant="body2" color="text.secondary">
+        {t(apiKey ? prompt : 'agents.deploy_placeholder')}
+      </Typography>
+      <Stack
+        direction="row"
+        spacing={1}
+        useFlexGap
+        sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+      >
+        <ToggleButtonGroup
+          exclusive
+          value={mode}
+          size="small"
+          aria-label={t('agents.deployment_guide')}
+          onChange={(_, next: Mode | null) => {
+            if (next) setMode(next)
+          }}
+        >
+          <ToggleButton value="cli">Docker CLI</ToggleButton>
+          <ToggleButton value="compose">Docker Compose</ToggleButton>
+        </ToggleButtonGroup>
+        <TextField
+          select
+          size="small"
+          label={t('agents.deploy_version')}
+          value={selectedTag}
+          onChange={(event) => setSelectedTag(event.target.value)}
+          sx={{ minWidth: 104, maxWidth: 200 }}
+        >
+          {versions.map((version) => (
+            <MenuItem key={version} value={version}>
+              {version}
+            </MenuItem>
+          ))}
+        </TextField>
+        <Box sx={{ ml: 'auto' }}>
+          <CopyButton
+            key={`${mode}:${selectedTag}`}
+            label={t('agents.wizard_copy_command')}
+            value={command}
+          />
+        </Box>
+      </Stack>
+      <Box
+        component="pre"
+        sx={{
+          m: 0,
+          p: 1.5,
+          minWidth: 0,
+          overflowX: 'auto',
+          userSelect: 'all',
+          bgcolor: 'action.hover',
+          borderRadius: 1,
+        }}
+      >
+        {command}
+      </Box>
+      <Accordion variant="outlined" disableGutters>
+        <AccordionSummary expandIcon={<ExpandMore />}>
+          {t('agents.deploy_advanced')}
+        </AccordionSummary>
+        <AccordionDetails>
+          <TableContainer>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>{t('agents.deploy_variable')}</TableCell>
+                  <TableCell>{t('agents.deploy_default')}</TableCell>
+                  <TableCell>{t('agents.deploy_description')}</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {options.map(([variable, value, description]) => (
+                  <TableRow key={variable}>
+                    <TableCell component="th" scope="row">
+                      <code>{variable}</code>
+                    </TableCell>
+                    <TableCell>
+                      <code>{value || t('agents.deploy_auto')}</code>
+                    </TableCell>
+                    <TableCell>{t(`agents.deploy_${description}`)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </AccordionDetails>
+      </Accordion>
+    </Stack>
+  )
+}

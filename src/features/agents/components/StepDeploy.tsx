@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react'
 import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined'
-import DownloadOutlined from '@mui/icons-material/DownloadOutlined'
 import {
   Alert,
-  Box,
   Button,
   CircularProgress,
   InputAdornment,
@@ -13,22 +11,12 @@ import {
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../services/http'
-import type {
-  Agent,
-  AgentCredentials,
-  DraftTopology,
-  StoredAgentTopology,
-} from '../types'
-import { downloadAgentTopology, hasAgentConnected } from '../utils/agentTopology'
+import type { Agent, AgentCredentials } from '../types'
+import { hasAgentConnected } from '../utils/agentTopology'
+import { AgentDeployment } from './AgentDeployment'
 import { CopyButton } from '../../../components/CopyButton'
 import { Confirm } from '../../../components/ui'
 import { useAction } from '../../../utils/forms'
-
-export type CreatedAgent = AgentCredentials & {
-  managedNodes: string[]
-  connections: DraftTopology['connections']
-  topology?: StoredAgentTopology
-}
 
 const credentialFieldSx = {
   flex: 1,
@@ -40,14 +28,12 @@ export function StepDeploy({
   agentId,
   apiKey,
   onKeyChange,
-  topology,
   onBack,
   onDone,
 }: {
   agentId: string
   apiKey?: string
   onKeyChange: (apiKey: string) => void
-  topology?: StoredAgentTopology
   onBack: () => void
   onDone: () => void
 }) {
@@ -55,13 +41,6 @@ export function StepDeploy({
   const rotate = useAction()
   const [connected, setConnected] = useState(false)
   const [checkFailed, setCheckFailed] = useState(false)
-  const dockerCommand = [
-    'docker run -d --name bktraffic-agent --network host',
-    '--volume "$PWD/config:/app/config:ro" --volume "$PWD/data:/app/data"',
-    `--env NESTJS_BASE_URL="${window.location.origin}" --env AGENT_ID=${agentId}`,
-    `--env AGENT_API_KEY="${apiKey ?? '<YOUR_API_KEY>'}" bktraffic/edge-agent:latest`,
-  ].join(' \\\n  ')
-
   useEffect(() => {
     const controller = new AbortController()
     let inFlight = false
@@ -139,14 +118,6 @@ export function StepDeploy({
         />
       </Stack>
       {rotate.error && <Alert severity="error">{rotate.error}</Alert>}
-      <Box>
-        <Typography component="h2" variant="h6">
-          {t('agents.wizard_deploy')}
-        </Typography>
-        <Typography color="text.secondary" variant="body2">
-          {t('agents.wizard_docker_hint')}
-        </Typography>
-      </Box>
       {!apiKey && (
         <Stack spacing={1} sx={{ alignItems: 'flex-start' }}>
           <Typography variant="body2">
@@ -170,43 +141,7 @@ export function StepDeploy({
           </Confirm>
         </Stack>
       )}
-      <Stack
-        direction="row"
-        sx={{
-          p: 1.5,
-          borderRadius: 1,
-          bgcolor: 'action.hover',
-          alignItems: 'flex-start',
-          gap: 1,
-        }}
-      >
-        <Box
-          component="pre"
-          sx={{
-            m: 0,
-            flex: 1,
-            minWidth: 0,
-            overflowX: 'auto',
-            userSelect: 'all',
-          }}
-        >
-          {dockerCommand}
-        </Box>
-        <CopyButton
-          label={t('agents.wizard_copy_command')}
-          value={dockerCommand}
-        />
-      </Stack>
-      <Button
-        size="small"
-        variant="outlined"
-        startIcon={<DownloadOutlined />}
-        disabled={!topology}
-        onClick={() => topology && downloadAgentTopology(topology)}
-        sx={{ alignSelf: 'flex-start' }}
-      >
-        {t('agents.wizard_download')}
-      </Button>
+      <AgentDeployment agentId={agentId} apiKey={apiKey} />
       <Alert
         severity={connected ? 'success' : 'warning'}
         icon={

@@ -3,10 +3,15 @@ import { api, apiResponse } from '../../services/http'
 export const flApiPath = '/admin/fl-servers'
 export const flPagePath = '/console/admin/fl-servers'
 export const flPollMs = 12_000
+export const flStatusPath = '/fl/status'
+
+export type FLStatus = { schemaVersions: string[] }
 
 export type FLServer = {
   serverId: string
   name: string
+  schemaVersion: string
+  status: 'ONLINE' | 'OFFLINE'
   training_enabled: boolean
   configVersion: number
   appliedConfigVersion: number
@@ -111,8 +116,6 @@ export const grantFLAccess = (id: string, agentId: string) =>
 export const revokeFLAccess = (id: string, agentId: string) =>
   api<void>(`${serverGrantsPath(id)}/${encodeURIComponent(agentId)}`, 'DELETE')
 
-export function isOnline(server: FLServer, now = Date.now()) {
-  return Boolean(
-    server.lastHeartbeat && now - Date.parse(server.lastHeartbeat) < 180_000,
-  )
+export function isOnline(server: FLServer) {
+  return server.status === 'ONLINE'
 }

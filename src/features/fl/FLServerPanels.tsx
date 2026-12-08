@@ -18,6 +18,7 @@ import type { ReactNode } from 'react'
 import { ErrorNote } from '../../components/ui'
 import { useList, useResource } from '../../hooks/useApi'
 import type { Page } from '../../services/http'
+import { SchemaVersionChip } from '../../components/SchemaVersionChip'
 import { VersionChip } from './FLStatus'
 import { flPollMs, isOnline, serverApiPath } from './flApi'
 import type { FLAudit, FLRound, FLServer, FLSnapshot } from './flApi'
@@ -89,7 +90,10 @@ export function FLOverview({ server }: { server: FLServer }) {
           <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>
             {date(server.lastHeartbeat)}
           </Typography>
-          <VersionChip server={server} />
+          <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            <SchemaVersionChip version={server.schemaVersion} />
+            <VersionChip server={server} />
+          </Stack>
         </Paper>
         <Paper variant="outlined" sx={{ p: 2 }}>
           <Box

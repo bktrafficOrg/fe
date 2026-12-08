@@ -38,6 +38,14 @@ import {
 } from './flApi'
 import type { FLConfig, FLServer } from './flApi'
 import { AddFLServerDialog } from './AddFLServerDialog'
+import {
+  managementTableCardSx,
+  managementTableGridSx,
+  managementTableRowHeight,
+  managementTableToolbarPadding,
+  managementTableViewportSx,
+} from '../../components/managementTableStyles'
+import { SchemaVersionChip } from '../../components/SchemaVersionChip'
 import { VersionChip } from './FLStatus'
 
 const rowId = (row: FLServer) => row.serverId
@@ -110,23 +118,14 @@ export default function FLServerListPage({
   }
 
   return (
-    <Stack spacing={2}>
-      <Stack
-        direction="row"
-        sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}
-      >
+    <Stack spacing={1.5} sx={{ minWidth: 0 }}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
           {t('fl.servers')}
         </Typography>
-        <Button
-          variant="contained"
-          size="small"
-          startIcon={<AddIcon />}
-          onClick={() => setAdding(true)}
-          sx={{ borderRadius: 1, flexShrink: 0 }}
-        >
-          {t('fl.add_server')}
-        </Button>
+        {[...new Set(rows.filter((row) => isOnline(row)).map((row) => row.schemaVersion))]
+          .sort()
+          .map((version) => <SchemaVersionChip key={version} version={version} />)}
       </Stack>
       {adding && (
         <AddFLServerDialog
@@ -141,6 +140,7 @@ export default function FLServerListPage({
         loading={list.loading && !list.data}
         pending={pending}
         onOpen={open}
+        onAdd={() => setAdding(true)}
         onToggle={toggle}
         onDelete={setRemovalTarget}
       />
@@ -174,6 +174,7 @@ function FLServerGrid({
   loading,
   pending,
   onOpen,
+  onAdd,
   onToggle,
   onDelete,
 }: {
@@ -181,6 +182,7 @@ function FLServerGrid({
   loading: boolean
   pending: string[]
   onOpen: (id: string) => void
+  onAdd: () => void
   onToggle: (row: FLServer, enabled: boolean) => void
   onDelete: (row: FLServer) => void
 }) {
@@ -189,16 +191,18 @@ function FLServerGrid({
   const target = rows.find((row) => row.serverId === menu?.id)
   const closeMenu = () => setMenu(undefined)
   const columns: GridColDef<FLServer>[] = [
-    { field: 'name', headerName: t('fl.name'), minWidth: 110, flex: 1 },
     {
-      field: 'serverId',
-      headerName: t('fl.server_id'),
-      minWidth: 180,
-      flex: 1.6,
-      renderCell: ({ value }) => (
-        <Typography component="code" variant="caption" title={value} noWrap>
-          {value}
-        </Typography>
+      field: 'name',
+      headerName: t('fl.name'),
+      minWidth: 145,
+      flex: 1,
+      renderCell: ({ row }) => (
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
+          <Typography variant="body1" noWrap sx={{ fontSize: '1.125rem', fontWeight: 700 }}>
+            {row.name}
+          </Typography>
+          <SchemaVersionChip version={row.schemaVersion} />
+        </Stack>
       ),
     },
     {
@@ -252,13 +256,27 @@ function FLServerGrid({
     },
   ]
   return (
-    <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
-      <Box
+    <Paper component="section" variant="outlined" sx={managementTableCardSx}>
+      <Stack
+        direction="row"
         sx={{
-          height: Math.max(176, 108 + Math.min(rows.length, 10) * 38),
-          minWidth: 0,
+          justifyContent: 'flex-end',
+          alignItems: 'center',
+          p: managementTableToolbarPadding,
+          minHeight: 64,
         }}
       >
+        <Button
+          variant="contained"
+          size="small"
+          startIcon={<AddIcon />}
+          onClick={onAdd}
+          sx={{ borderRadius: 1, flexShrink: 0 }}
+        >
+          {t('fl.add_server')}
+        </Button>
+      </Stack>
+      <Box sx={managementTableViewportSx}>
         <DataGrid
           rows={rows}
           columns={columns}
@@ -270,6 +288,7 @@ function FLServerGrid({
           }}
           loading={loading}
           density="compact"
+          getRowHeight={managementTableRowHeight}
           disableRowSelectionOnClick
           pageSizeOptions={[10, 25, 50]}
           initialState={{ pagination: { paginationModel: { pageSize: 10 } } }}
@@ -280,9 +299,10 @@ function FLServerGrid({
               t('fl.page_range', { from, to, count }),
           }}
           sx={{
-            border: 0,
-            '& .MuiDataGrid-row': { cursor: 'pointer' },
-            '& .MuiDataGrid-row:hover [data-field="name"], & .MuiDataGrid-row:hover [data-field="serverId"]':
+            ...managementTableGridSx,
+            '& .MuiDataGrid-columnHeader[data-field="name"], & .MuiDataGrid-cell[data-field="name"]':
+              { pl: 2 },
+            '& .MuiDataGrid-row:hover [data-field="name"]':
               {
                 color: 'primary.main',
                 textDecoration: 'underline',

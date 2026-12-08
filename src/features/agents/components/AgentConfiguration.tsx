@@ -15,6 +15,7 @@ import { Confirm } from '../../../components/ui'
 import { api } from '../../../services/http'
 import { useAction } from '../../../utils/forms'
 import type { Agent, AgentCredentials, AgentFlMode } from '../types'
+import { AgentDeployment } from './AgentDeployment'
 import { AgentModeSelector } from './AgentModeSelector'
 
 const credentialFieldSx = { '& input': { fontFamily: 'monospace' } }
@@ -115,6 +116,8 @@ export function AgentConfiguration({
             </Button>
           )}
         </Stack>
+        <Divider flexItem />
+        <AgentDeployment agentId={agent.agentId} apiKey={apiKey} />
         <Divider flexItem />
         <AgentModeSelector
           value={mode}

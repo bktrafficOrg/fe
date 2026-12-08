@@ -10,7 +10,6 @@ import {
   DialogContent,
   DialogTitle,
   MenuItem,
-  Grid,
   Paper,
   Stack,
   TextField,
@@ -59,22 +58,28 @@ import {
   Empty,
   ErrorNote,
 } from '../../../components/ui'
+import {
+  managementTableCardSx,
+  managementTableGridSx,
+  managementTableRowHeight,
+  managementTableToolbarPadding,
+  managementTableViewportSx,
+} from '../../../components/managementTableStyles'
+import { SchemaVersionChip } from '../../../components/SchemaVersionChip'
+import { flPollMs, flStatusPath, type FLStatus } from '../../fl/flApi'
 import { submitForm, useAction } from '../../../utils/forms'
-import { AgentHealthDonut } from './AgentHealthDonut'
+import { AgentStatistics } from './AgentStatistics'
+import { AgentPlanSummary } from './AgentPlanSummary'
 import { AgentConfiguration } from './AgentConfiguration'
-import type { FleetStats, HealthCounts } from './AgentHealthDonut'
 import { NodeRegistrationModal } from './NodeRegistrationModal'
 import { NodeJsonDialog } from './NodeJsonDialog'
-import DownloadOutlined from '@mui/icons-material/DownloadOutlined'
 import {
   createAgentTopology,
-  downloadAgentTopology,
   needsAgentSetup,
   normalizeAgentTopology,
 } from '../utils/agentTopology'
 
 const agentRowId = (agent: Agent) => agent.agentId
-const getAgentRowHeight = () => 'auto' as const
 
 export function Agents({
   profile,
@@ -90,16 +95,8 @@ export function Agents({
   const { t } = useTranslation()
   const admin = profile.role === 'ADMIN'
   const quota = stats?.maxAgentsAllowed ?? profile.maxAgentsAllowed
-  const list = useList<Agent>('/agents', 'agents', 'after', 30_000)
-  const health = useResource<HealthCounts>(
-    admin ? null : '/agents/health',
-    30_000,
-  )
-  const fleet = useResource<FleetStats>(
-    admin ? '/admin/stats/topology' : null,
-    30_000,
-  )
-  const aggregate = admin ? fleet : health
+  const list = useList<Agent>('/agents', 'agents', 'after', flPollMs)
+  const flStatus = useResource<FLStatus>(flStatusPath, flPollMs)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('')
   const value = search.trim().toLowerCase()
@@ -121,26 +118,32 @@ export function Agents({
       cellClassName: 'agent-identity-cell',
       flex: 1,
       renderCell: ({ row, hasFocus }) => (
-        <Button
-          size="small"
-          color="inherit"
-          tabIndex={hasFocus ? 0 : -1}
-          onClick={(event) => {
-            event.stopPropagation()
-            navigate(detailsPath(row))
-          }}
-          sx={{ px: 0, maxWidth: '100%', textTransform: 'none' }}
-        >
-          <Typography
-            component="span"
-            variant="body1"
-            noWrap
-            title={row.name}
-            sx={{ fontWeight: 700, lineHeight: 1.35 }}
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
+          <Button
+            size="small"
+            color="inherit"
+            tabIndex={hasFocus ? 0 : -1}
+            onClick={(event) => {
+              event.stopPropagation()
+              navigate(detailsPath(row))
+            }}
+            sx={{ px: 0, minWidth: 0, maxWidth: '100%', textTransform: 'none' }}
           >
-            {row.name || t('agents.unnamed_agent')}
-          </Typography>
-        </Button>
+            <Typography
+              component="span"
+              variant="body1"
+              noWrap
+              title={row.name}
+              sx={{ fontWeight: 700, lineHeight: 1.35 }}
+            >
+              {row.name || t('agents.unnamed_agent')}
+            </Typography>
+          </Button>
+          <SchemaVersionChip
+            version={row.schemaVersion}
+            activeVersions={flStatus.data?.schemaVersions}
+          />
+        </Stack>
       ),
     },
     {
@@ -165,13 +168,13 @@ export function Agents({
     },
     {
       field: 'signalStatus',
-      headerName: t('agents.signal'),
+      headerName: t('agents.connection'),
       width: 150,
-      valueGetter: (_, row) => row.signalStatus ?? row.health?.status,
+      valueGetter: (_, row) => row.signalStatus,
       renderCell: ({ row, value, tabIndex }) => {
         if (!value) return '—'
 
-        const lastSeenAt = row.lastSeenAt ?? row.health?.lastSubmissionAt
+        const lastSeenAt = row.lastSeenAt
         if (!lastSeenAt) return <Badge status={value} />
 
         return (
@@ -223,197 +226,139 @@ export function Agents({
 
   return (
     <Stack spacing={1.5}>
-      <Box
+      <Typography
+        component="h1"
+        variant="h4"
         sx={{
-          display: 'flex',
-          flexDirection: admin ? 'row' : { xs: 'column', sm: 'row' },
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
-          gap: admin ? 1 : 2,
-          pb: admin ? 0 : 1.5,
+          fontWeight: 700,
+          ...(!admin && { fontSize: { sm: '2.375rem' }, lineHeight: 1.2 }),
         }}
       >
-        <Box>
-          <Typography
-            component="h1"
-            variant="h4"
-            sx={{
-              fontWeight: 700,
-              ...(admin
-                ? {}
-                : { fontSize: { sm: '2.375rem' }, lineHeight: 1.2 }),
-            }}
-          >
-            {t(admin ? 'console.edge_agents' : 'agents.my_agents')}
-          </Typography>
-          {!admin && (
-            <Typography
-              variant="subtitle1"
-              color="text.secondary"
-              sx={{ mt: 0.5 }}
-            >
-              {t('common.agent_quota')} · {stats?.quotaUsed ?? '—'} / {quota}
-            </Typography>
-          )}
-        </Box>
-        {!admin && (
-          <Button
-            size="medium"
-            startIcon={<Add />}
-            variant="contained"
-            onClick={() => navigate('/console/agents/create')}
-            sx={{ flexShrink: 0, minHeight: 46, px: 3, py: 1, borderRadius: 1 }}
-          >
-            {t('agents.create_agent')}
-          </Button>
-        )}
-      </Box>
+        {t(admin ? 'console.edge_agents' : 'agents.my_agents')}
+      </Typography>
+      {!admin && (
+        <AgentPlanSummary
+          quota={quota}
+          used={stats?.quotaUsed}
+          managedNodes={stats?.managedNodes}
+          onManagePlan={() => navigate('/console/billing')}
+        />
+      )}
       <ErrorNote error={list.error} />
       {!admin && quota === 0 && (
-        <Alert
-          severity="info"
-          action={
-            <Button size="small" onClick={() => navigate('/console/billing')}>
-              {t('agents.view_plans')}
-            </Button>
-          }
-        >
+        <Alert severity="info">
           {t('agents.choose_a_plan_to_get_an')}
         </Alert>
       )}
-      <Grid
-        container
-        spacing={{ xs: 1.5, md: 3 }}
-        columns={10}
-        sx={{ alignItems: 'flex-start' }}
+      <Paper
+        component="section"
+        variant="outlined"
+        sx={managementTableCardSx}
       >
-        <Grid size={{ xs: 10, md: 8 }} sx={{ minWidth: 0 }}>
-          <Paper
-            component="section"
-            variant="outlined"
-            sx={{ borderRadius: 2, boxShadow: 1, overflow: 'hidden' }}
-          >
-            <Stack
-              direction={{ xs: 'column', sm: 'row' }}
-              spacing={admin ? 1 : 2}
-              useFlexGap
-              sx={{
-                p: admin ? 1.5 : 2,
-                ...(admin
-                  ? {}
-                  : { alignItems: { xs: 'stretch', sm: 'center' } }),
-              }}
-            >
-              <TextField
-                size={admin ? 'small' : 'medium'}
-                label={t('agents.search_agent_id')}
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                sx={{ flex: { sm: '1 1 0' }, minWidth: 0 }}
-              />
-              <TextField
-                select
-                size={admin ? 'small' : 'medium'}
-                label={t('common.status')}
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-                sx={{ width: { sm: 150 }, flexShrink: 0 }}
-              >
-                <MenuItem value="">{t('agents.all')}</MenuItem>
-                <MenuItem value="ONLINE">{t('ui.routes_registered')}</MenuItem>
-                <MenuItem value="OFFLINE">{t('ui.ready')}</MenuItem>
-                <MenuItem value="DRAFT">{t('agents.wizard_draft')}</MenuItem>
-                <MenuItem value="PAUSED">{t('ui.pause')}</MenuItem>
-                <MenuItem value="REVOKED">{t('ui.revoked')}</MenuItem>
-              </TextField>
-              <Button
-                size={admin ? 'small' : 'medium'}
-                sx={admin ? undefined : { height: 56, px: 2, flexShrink: 0 }}
-                disabled={list.loading}
-                onClick={() => {
-                  refreshStats()
-                  aggregate.reload()
-                  void list.reload()
-                }}
-              >
-                {t('common.refresh')}
-              </Button>
-            </Stack>
-            <Box
-              sx={{
-                display: 'flex',
-                flexDirection: 'column',
-                minHeight: 174,
-                maxHeight: 579,
-              }}
-            >
-              <DataGrid
-                rows={shown}
-                columns={columns}
-                getRowId={agentRowId}
-                density="compact"
-                getRowHeight={getAgentRowHeight}
-                disableRowSelectionOnClick
-                onRowClick={({ row }) => navigate(detailsPath(row))}
-                loading={list.loading && !list.items.length}
-                initialState={{
-                  pagination: { paginationModel: { pageSize: 10 } },
-                }}
-                pageSizeOptions={[10, 25, 50]}
-                localeText={{
-                  paginationRowsPerPage: t('fl.rows_per_page'),
-                  paginationDisplayedRows: ({ from, to, count }) =>
-                    t('fl.page_range', { from, to, count }),
-                  noRowsLabel: t(
-                    list.items.length
-                      ? 'agents.no_matching_agents'
-                      : 'agents.no_agents_yet',
-                  ),
-                }}
-                sx={{
-                  border: 0,
-                  borderTop: 1,
-                  borderColor: 'divider',
-                  '& .MuiDataGrid-columnHeaderTitle': {
-                    fontSize: '1rem',
-                    fontWeight: 600,
-                  },
-                  '& .MuiDataGrid-cell': {
-                    display: 'flex',
-                    alignItems: 'center',
-                    fontSize: '0.95rem',
-                    py: 1.5,
-                  },
-                  '& .MuiDataGrid-row': { cursor: 'pointer' },
-                  '& .MuiDataGrid-columnHeader.agent-identity-cell, & .MuiDataGrid-cell.agent-identity-cell':
-                    {
-                      pl: 2,
-                    },
-                  '& .MuiDataGrid-cell .badge': { fontSize: '0.875rem' },
-                }}
-              />
-            </Box>
-            {list.next && (
-              <Button
-                size="small"
-                sx={{ m: 1 }}
-                onClick={() => void list.more()}
-                disabled={list.loading}
-              >
-                {t('agents.load_more_agents')}
-              </Button>
-            )}
-          </Paper>
-        </Grid>
-        <Grid size={{ xs: 10, md: 2 }} sx={{ minWidth: 0 }}>
-          <AgentHealthDonut
-            counts={admin ? fleet.data?.health : health.data}
-            fleet={fleet.data}
-            loading={aggregate.loading}
-            error={aggregate.error}
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={admin ? 1 : 1.5}
+          useFlexGap
+          sx={{
+            p: admin ? managementTableToolbarPadding : 2,
+            ...(admin
+              ? {}
+              : {
+                  display: { xs: 'grid', md: 'flex' },
+                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                  alignItems: 'center',
+                }),
+          }}
+        >
+          <TextField
+            size={admin ? 'small' : 'medium'}
+            label={t('agents.search_agent_id')}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            sx={{ flex: '1 1 0', minWidth: 0 }}
           />
-        </Grid>
-      </Grid>
+          <TextField
+            select
+            size={admin ? 'small' : 'medium'}
+            label={t('common.status')}
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            sx={{ width: admin ? { sm: 150 } : { md: 150 }, flexShrink: 0 }}
+          >
+            <MenuItem value="">{t('agents.all')}</MenuItem>
+            <MenuItem value="ONLINE">{t('ui.routes_registered')}</MenuItem>
+            <MenuItem value="OFFLINE">{t('ui.ready')}</MenuItem>
+            <MenuItem value="DRAFT">{t('agents.wizard_draft')}</MenuItem>
+            <MenuItem value="PAUSED">{t('ui.pause')}</MenuItem>
+            <MenuItem value="REVOKED">{t('ui.revoked')}</MenuItem>
+          </TextField>
+          <Button
+            size={admin ? 'small' : 'medium'}
+            sx={admin ? undefined : { minHeight: 42, flexShrink: 0 }}
+            disabled={list.loading}
+            onClick={() => {
+              refreshStats()
+              void list.reload()
+            }}
+          >
+            {t('common.refresh')}
+          </Button>
+          {!admin && (
+            <Button
+              startIcon={<Add />}
+              variant="contained"
+              onClick={() => navigate('/console/agents/create')}
+              sx={{ flexShrink: 0, minHeight: 42, px: 2, borderRadius: 1 }}
+            >
+              {t('agents.create_agent')}
+            </Button>
+          )}
+        </Stack>
+        <Box sx={managementTableViewportSx}>
+          <DataGrid
+            rows={shown}
+            columns={columns}
+            getRowId={agentRowId}
+            density="compact"
+            getRowHeight={managementTableRowHeight}
+            disableRowSelectionOnClick
+            onRowClick={({ row }) => navigate(detailsPath(row))}
+            loading={list.loading && !list.items.length}
+            initialState={{
+              pagination: { paginationModel: { pageSize: 10 } },
+            }}
+            pageSizeOptions={[10, 25, 50]}
+            localeText={{
+              paginationRowsPerPage: t('fl.rows_per_page'),
+              paginationDisplayedRows: ({ from, to, count }) =>
+                t('fl.page_range', { from, to, count }),
+              noRowsLabel: t(
+                list.items.length
+                  ? 'agents.no_matching_agents'
+                  : 'agents.no_agents_yet',
+              ),
+            }}
+            sx={{
+              ...managementTableGridSx,
+              '& .MuiDataGrid-columnHeader.agent-identity-cell, & .MuiDataGrid-cell.agent-identity-cell':
+                {
+                  pl: 2,
+                },
+              '& .MuiDataGrid-cell .badge': { fontSize: '0.875rem' },
+            }}
+          />
+        </Box>
+        {list.next && (
+          <Button
+            size="small"
+            sx={{ m: 1 }}
+            onClick={() => void list.more()}
+            disabled={list.loading}
+          >
+            {t('agents.load_more_agents')}
+          </Button>
+        )}
+      </Paper>
     </Stack>
   )
 }
@@ -522,7 +467,8 @@ export function AgentDetail({
 
   const endpoint = `/agents/${encodeURIComponent(agentId)}`
   const topology = `/topology${endpoint}`
-  const agent = useResource<Agent>(endpoint, 30_000)
+  const agent = useResource<Agent>(endpoint, flPollMs)
+  const flStatus = useResource<FLStatus>(flStatusPath, flPollMs)
   const detail = useResource<AgentTopology>(topology)
   const action = useAction()
   const [tab, setTab] = useState(0)
@@ -565,7 +511,7 @@ export function AgentDetail({
     agent.data?.health?.nodes?.map((node) => [node.nodeId, node]),
   )
   const status = agent.data?.status
-  const signalStatus = agent.data?.signalStatus ?? agent.data?.health?.status
+  const signalStatus = agent.data?.signalStatus
   const enabled = status === 'ONLINE' || status === 'OFFLINE'
   const mutable = Boolean(status && status !== 'REVOKED' && status !== 'DRAFT')
 
@@ -603,6 +549,12 @@ export function AgentDetail({
         <div className="action-row compact">
           {status && <Badge status={status} />}
           {signalStatus && <Badge status={signalStatus} />}
+          {agent.data && (
+            <SchemaVersionChip
+              version={agent.data.schemaVersion}
+              activeVersions={flStatus.data?.schemaVersions}
+            />
+          )}
         </div>
       </Box>
       <Tabs
@@ -622,6 +574,12 @@ export function AgentDetail({
         <Tab
           id="agent-tab-1"
           aria-controls="agent-panel-1"
+          label={t('agents.statistics_tab')}
+          sx={{ minHeight: 42 }}
+        />
+        <Tab
+          id="agent-tab-2"
+          aria-controls="agent-panel-2"
           label={t('console.settings')}
           sx={{ minHeight: 42 }}
         />
@@ -652,15 +610,6 @@ export function AgentDetail({
                 </p>
               </div>
               <div className="action-row compact">
-                {nodes.length > 0 && (
-                  <Button
-                    size="small"
-                    startIcon={<DownloadOutlined />}
-                    onClick={() => downloadAgentTopology(indexedTopology)}
-                  >
-                    {t('agents.wizard_download')}
-                  </Button>
-                )}
                 {!readOnly && enabled && (
                   <>
                     <Button
@@ -874,6 +823,14 @@ export function AgentDetail({
         id="agent-panel-1"
         aria-labelledby="agent-tab-1"
         hidden={tab !== 1}
+      >
+        {agent.data && <AgentStatistics metrics={agent.data.latestTrainingMetrics} />}
+      </Box>
+      <Box
+        role="tabpanel"
+        id="agent-panel-2"
+        aria-labelledby="agent-tab-2"
+        hidden={tab !== 2}
       >
         {agent.data && (
           <Stack spacing={2}>

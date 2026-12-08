@@ -18,14 +18,10 @@ import { useTranslation } from 'react-i18next'
 import { useResource } from '../../../hooks/useApi'
 import { api, ApiError } from '../../../services/http'
 import { useAction } from '../../../utils/forms'
-import type { Agent, AgentFlMode, DraftTopology } from '../types'
-import {
-  createAgentTopology,
-  needsAgentSetup,
-  normalizeAgentTopology,
-} from '../utils/agentTopology'
+import type { Agent, AgentCredentials, AgentFlMode, DraftTopology } from '../types'
+import { needsAgentSetup } from '../utils/agentTopology'
 import { StepTopology } from './StepTopology'
-import { StepDeploy, type CreatedAgent } from './StepDeploy'
+import { StepDeploy } from './StepDeploy'
 import { AgentModeSelector } from './AgentModeSelector'
 
 const agentList = '/console/agents'
@@ -72,21 +68,6 @@ export default function CreateAgentWizard({
   const topology = useResource<DraftTopology>(
     setupAvailable && endpoint ? endpoint + '/nodes' : null,
   )
-  const nodeNames = new Map(
-    topology.data?.nodes.map(({ nodeId, name }) => [
-      nodeId,
-      name === nodeId ? '' : name,
-    ]),
-  )
-  const downloadTopology =
-    topology.data &&
-    (topology.data.topology
-      ? normalizeAgentTopology(topology.data.topology, nodeNames)
-      : createAgentTopology(
-          topology.data.nodes.map(({ nodeId }) => nodeId),
-          topology.data.connections,
-          nodeNames,
-        ))
   const busy = saving || action.busy
   const finish = () => navigate(agentList)
 
@@ -159,7 +140,7 @@ export default function CreateAgentWizard({
       return
     }
     void action.run(async () => {
-      const result = await api<CreatedAgent>(endpoint + '/status', 'PUT', {
+      const result = await api<AgentCredentials>(endpoint + '/status', 'PUT', {
         status: 'WAITING_FOR_DATA',
       })
       if (!result?.agentId || !result.apiKey)
@@ -372,19 +353,13 @@ export default function CreateAgentWizard({
               </>
             )}
             {activeStep === 2 && agentId && (
-              <>
-                {topology.error && (
-                  <Alert severity="error">{topology.error}</Alert>
-                )}
-                <StepDeploy
-                  agentId={agentId}
-                  apiKey={apiKey}
-                  onKeyChange={setApiKey}
-                  topology={downloadTopology}
-                  onBack={() => setActiveStep(1)}
-                  onDone={finish}
-                />
-              </>
+              <StepDeploy
+                agentId={agentId}
+                apiKey={apiKey}
+                onKeyChange={setApiKey}
+                onBack={() => setActiveStep(1)}
+                onDone={finish}
+              />
             )}
             {activeStep === 1 && <Divider sx={{ my: 1 }} />}
             {activeStep < 2 && (

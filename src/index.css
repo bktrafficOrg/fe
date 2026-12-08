@@ -1004,39 +1004,6 @@ td .MuiButton-root {
   margin: 4px 0;
   color: var(--muted);
 }
-.health-chart ul {
-  margin: 16px 0 4px;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 10px;
-}
-.health-chart li {
-  display: grid;
-  grid-template-columns: minmax(110px, 160px) 1fr 2ch;
-  align-items: center;
-  gap: 12px;
-}
-.health-track {
-  background: var(--line);
-  border-radius: 4px;
-  height: 9px;
-  overflow: hidden;
-}
-.health-track div {
-  height: 100%;
-  background: #919886;
-}
-.health-track .status-healthy {
-  background: #4b996d;
-}
-.health-track .status-degraded {
-  background: #d09a43;
-}
-.health-track .status-disconnected {
-  background: #c95550;
-}
-
 [data-theme='dark'] {
   --paper: #191b18;
   --ink: #f5eee4;

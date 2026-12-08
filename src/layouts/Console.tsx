@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { lazy, Suspense } from 'react'
 import ArrowBack from '@mui/icons-material/ArrowBack'
-import DashboardOutlined from '@mui/icons-material/DashboardOutlined'
 import DnsOutlined from '@mui/icons-material/DnsOutlined'
 import PeopleOutline from '@mui/icons-material/PeopleAltOutlined'
 import TerminalOutlined from '@mui/icons-material/TerminalOutlined'
@@ -9,7 +8,6 @@ import HubOutlined from '@mui/icons-material/HubOutlined'
 import { Button } from '@mui/material'
 import type { Profile } from '../features/auth/types'
 import type { AgentStats } from '../features/agents/types'
-import { Dashboard } from '../pages/Dashboard'
 import { useResource } from '../hooks/useApi'
 import { ConsoleHeader } from './ConsoleHeader'
 import { Brand, ErrorNote } from '../components/ui'
@@ -55,7 +53,6 @@ const adminNav = [
   },
 ]
 const userNav = [
-  { path: '/console', Icon: DashboardOutlined, label: 'console.overview' },
   { path: '/console/agents', Icon: DnsOutlined, label: 'console.edge_agents' },
 ]
 
@@ -112,10 +109,10 @@ export default function Console({
             size="small"
             startIcon={<ArrowBack fontSize="small" />}
             color="inherit"
-            onClick={() => navigate('/console/overview')}
+            onClick={() => navigate('/console/agents')}
             sx={{ color: 'text.primary', borderColor: 'divider', mb: 3 }}
           >
-            {t('console.back_to_overview')}
+            {t('console.back_to_agents')}
           </Button>
           <ErrorNote error={logoutError} />
           <Suspense
@@ -166,9 +163,7 @@ export default function Console({
         <nav aria-label={t('console.console')}>
           {nav.map(({ path: href, Icon, label }) => {
             const active =
-              path === href ||
-              (href === '/console' && path === '/console/overview') ||
-              (href !== '/console' && path.startsWith(href + '/'))
+              path === href || path.startsWith(href + '/')
             return (
               <a
                 href={href}
@@ -228,8 +223,6 @@ export default function Console({
                   serverId={flServerId}
                   navigate={navigate}
                 />
-              ) : path === '/console' || path === '/console/overview' ? (
-                <FLServerListPage navigate={navigate} />
               ) : path === '/console/agents' ||
                 agentId ||
                 path === '/console/billing' ? (
@@ -266,11 +259,7 @@ export default function Console({
                 refreshStats={stats.reload}
               />
             ) : (
-              <Dashboard
-                profile={profile}
-                stats={stats.data}
-                navigate={navigate}
-              />
+              <ErrorNote error={t('console.page_not_found')} />
             )}
           </Suspense>
         </div>

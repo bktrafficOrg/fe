@@ -14,6 +14,7 @@ import {
   Tabs,
   Typography,
 } from '@mui/material'
+import { SchemaVersionChip } from '../../components/SchemaVersionChip'
 import { ErrorNote } from '../../components/ui'
 import { useResource } from '../../hooks/useApi'
 import { ApiError } from '../../services/http'
@@ -46,7 +47,7 @@ export default function FLServerDetailPage({
   const mutation = useAction()
   const summaries = useResource<FLServer[]>(
     flApiPath,
-    tab === 0 ? flPollMs : undefined,
+    flPollMs,
   )
   const server = summaries.data?.find((entry) => entry.serverId === serverId)
   const [snapshot, setSnapshot] = useState<ConfigResponse>()
@@ -111,11 +112,12 @@ export default function FLServerDetailPage({
       >
         {t('fl.servers')}
       </Button>
-      <Box>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
           {server?.name ?? t('fl.server_details')}
         </Typography>
-      </Box>
+        {server && <SchemaVersionChip version={server.schemaVersion} />}
+      </Stack>
       <Tabs
         value={tab}
         onChange={(_, value: number) => setTab(value)}
