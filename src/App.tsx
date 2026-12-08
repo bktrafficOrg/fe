@@ -10,6 +10,7 @@ import {
   takePostLoginRedirect,
 } from './features/auth/redirect'
 import Landing from './pages/Landing'
+import Guide from './pages/Guide'
 import { Brand } from './components/ui'
 import { message, useAction } from './utils/forms'
 
@@ -24,6 +25,8 @@ const TrafficMap = lazy(
 
 const aliases: Record<string, string> = {
   '/map': '/',
+  '/about': '/guide',
+  '/about-us': '/guide',
   '/auth': '/auth/login',
   '/console/account': '/console/settings',
   '/console/subscriptions': '/console/billing',
@@ -196,6 +199,8 @@ function App() {
             logoutError={logoutAction.error}
           />
         </Suspense>
+      ) : path === '/guide' ? (
+        <Guide />
       ) : !inConsole && !inAuth ? (
         <Landing
           onConsole={() => navigate('/console')}

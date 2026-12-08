@@ -18,7 +18,7 @@ export function MapTopRightMenu({
 }) {
   const { t } = useTranslation()
   const isAuthenticated = profile !== null
-  const onAbout = () => navigate('/about')
+  const onGuide = () => navigate('/guide')
 
   return (
     <Stack
@@ -65,14 +65,14 @@ export function MapTopRightMenu({
             onSettings={() => navigate('/console/settings')}
             onLogout={onLogout}
             disabled={loggingOut}
-            onAbout={onAbout}
+            onGuide={onGuide}
             triggerSize={height}
           />
         ) : (
           <AvatarDropdown
             onSignIn={() => navigate('/auth/login')}
             onRegister={() => navigate('/auth/register')}
-            onAbout={onAbout}
+            onGuide={onGuide}
             triggerSize={height}
           />
         )}

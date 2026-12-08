@@ -14,7 +14,7 @@ import AccountCircleOutlined from '@mui/icons-material/AccountCircleOutlined'
 import ArrowBack from '@mui/icons-material/ArrowBack'
 import ChevronRight from '@mui/icons-material/ChevronRight'
 import DarkModeOutlined from '@mui/icons-material/DarkModeOutlined'
-import InfoOutlined from '@mui/icons-material/InfoOutlined'
+import MenuBookOutlined from '@mui/icons-material/MenuBookOutlined'
 import LanguageOutlined from '@mui/icons-material/LanguageOutlined'
 import LightModeOutlined from '@mui/icons-material/LightModeOutlined'
 import LoginOutlined from '@mui/icons-material/LoginOutlined'
@@ -36,7 +36,7 @@ type AccountMenuProps = (
       disabled?: boolean
     }
   | { onSignIn: () => void; onRegister: () => void }
-) & { onAbout?: () => void; triggerSize?: number }
+) & { onGuide?: () => void; triggerSize?: number }
 
 export function AvatarDropdown(props: AccountMenuProps) {
   const { t, i18n } = useTranslation()
@@ -47,7 +47,7 @@ export function AvatarDropdown(props: AccountMenuProps) {
   )
   const id = useId()
   const guest = 'onSignIn' in props
-  const { onAbout, triggerSize = 36 } = props
+  const { onGuide, triggerSize = 36 } = props
   const isDark = mode === 'dark'
   const activeLanguage = languages.find(
     ({ code }) => code === i18n.resolvedLanguage,
@@ -72,8 +72,8 @@ export function AvatarDropdown(props: AccountMenuProps) {
             ]
           : []),
         {
-          label: onAbout ? 'traffic_map.profile' : 'console.profile_settings',
-          Icon: onAbout ? PersonOutlined : SettingsOutlined,
+          label: onGuide ? 'traffic_map.profile' : 'console.profile_settings',
+          Icon: onGuide ? PersonOutlined : SettingsOutlined,
           run: props.onSettings,
         },
         {
@@ -152,7 +152,7 @@ export function AvatarDropdown(props: AccountMenuProps) {
               '& .MuiMenuItem-root + .MuiDivider-root': { my: 0.5 },
             },
           },
-          paper: { sx: { mt: 0.5, minWidth: onAbout ? 200 : 152 } },
+          paper: { sx: { mt: 0.5, minWidth: onGuide ? 200 : 152 } },
         }}
       >
         {view === 'languages'
@@ -184,7 +184,7 @@ export function AvatarDropdown(props: AccountMenuProps) {
               )),
             ]
           : [
-              ...(onAbout
+              ...(onGuide
                 ? [
                     <MenuItem
                       key="theme"
@@ -226,16 +226,16 @@ export function AvatarDropdown(props: AccountMenuProps) {
                       <ChevronRight fontSize="small" />
                     </MenuItem>,
                     <MenuItem
-                      key="about"
+                      key="guide"
                       onClick={() => {
                         setAnchor(null)
-                        onAbout()
+                        onGuide()
                       }}
                     >
                       <ListItemIcon>
-                        <InfoOutlined fontSize="small" />
+                        <MenuBookOutlined fontSize="small" />
                       </ListItemIcon>
-                      <ListItemText primary={t('traffic_map.about')} />
+                      <ListItemText primary={t('guide.title')} />
                     </MenuItem>,
                     <Divider key="account-divider" />,
                   ]
