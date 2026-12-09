@@ -35,6 +35,7 @@ import { FlyToPlace, PlaceSearch } from './PlaceSearch'
 import type { PlacePosition } from '../hooks/useGeocode'
 import { TimeHorizonSlider } from './TimeHorizonSlider'
 import { trafficColors, trafficLineStyle } from '../traffic-style'
+import { forecastTargetTime, observedBucketStart } from '../forecastHorizons'
 
 const widget = { position: 'absolute', zIndex: 1000 } as const
 const toolbarHeight = 36
@@ -148,13 +149,14 @@ export default function TrafficMapPage({
   const { t, i18n } = useTranslation()
   const basemap = useBasemap()
   const [map, setMap] = useState<LeafletMap | null>(null)
-  const [selection, setSelection] = useState(() => ({
+  const [selection, setSelection] = useState<{ minutes: number; targetTimeMs: number }>(() => ({
     minutes: 0,
-    targetTimeMs: Date.now(),
+    targetTimeMs: observedBucketStart(Date.now()),
   }))
   const [place, setPlace] = useState<PlacePosition | null>(null)
+  const observed = selection.minutes === 0
   const { forecast, loading, error } = useTrafficForecast(
-    selection.targetTimeMs,
+    selection.targetTimeMs, observed,
   )
   const routes = (forecast?.data ?? []).flatMap((row) =>
     row.polyline && row.polyline.length >= 2
@@ -241,6 +243,7 @@ export default function TrafficMapPage({
               agentCount,
               stale,
               disputed,
+              bucketStart,
             }) => (
               <Polyline
                 key={nodeId}
@@ -250,6 +253,13 @@ export default function TrafficMapPage({
                 <Tooltip sticky>
                   <strong>{nodeName?.trim() || nodeId}</strong>
                   <div>{t(`traffic_map.level.${level}`)}</div>
+                  <div>
+                    {observed
+                      ? t('traffic_map.tooltip_real')
+                      : t('traffic_map.tooltip_pred', {
+                          minutes: selection.minutes,
+                        })}
+                  </div>
                   {speedKmh !== null && (
                     <div>
                       {t('traffic_map.speed', {
@@ -275,7 +285,10 @@ export default function TrafficMapPage({
                     {t('traffic_map.agent_count', { value: agentCount })}
                   </div>
                   {disputed && <div>{t('traffic_map.disputed')}</div>}
-                  {stale && <div>{t('traffic_map.stale')}</div>}
+                  {observed && bucketStart && (
+                    <div>{t('traffic_map.observed_bucket', { time: formatDate(bucketStart) })}</div>
+                  )}
+                  {stale && <div>{t(observed ? 'traffic_map.observed_fallback' : 'traffic_map.stale')}</div>}
                 </Tooltip>
               </Polyline>
             ),
@@ -408,10 +421,13 @@ export default function TrafficMapPage({
                 color="text.secondary"
               >
                 {loading
-                  ? t('traffic_map.loading')
-                  : t('traffic_map.data_time', {
-                      time: formatDate(forecast?.resolvedTimestamp),
-                    })}
+                  ? t(observed ? 'traffic_map.loading_real' : 'traffic_map.loading_pred')
+                  : observed
+                    ? t('traffic_map.observed_window')
+                    : t('traffic_map.predicted_window', {
+                        minutes: selection.minutes,
+                        time: formatDate(forecast?.resolvedTimestamp),
+                      })}
               </Typography>
               {forecast && routes.length === 0 && (
                 <Typography
@@ -464,7 +480,7 @@ export default function TrafficMapPage({
                   )}
                   {routes.some(({ stale }) => stale) && (
                     <Typography variant="caption" color="text.secondary">
-                      {t('traffic_map.stale_legend')}
+                      {t(observed ? 'traffic_map.observed_fallback' : 'traffic_map.stale_legend')}
                     </Typography>
                   )}
                 </Stack>
@@ -477,7 +493,7 @@ export default function TrafficMapPage({
               onChange={(minutes) =>
                 setSelection({
                   minutes,
-                  targetTimeMs: Date.now() + minutes * 60_000,
+                  targetTimeMs: forecastTargetTime(Date.now(), minutes),
                 })
               }
             />

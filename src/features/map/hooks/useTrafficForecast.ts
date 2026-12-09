@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { publicApi } from '../../../services/http'
+import { observedBucketStart, trafficRequest } from '../forecastHorizons'
 
 export type TrafficPosition = [lat: number, lng: number]
 export type TrafficLevel =
@@ -19,6 +20,7 @@ export interface TrafficForecastRow {
   horizonMinutes: number | null
   stale: boolean
   generatedAt: string | null
+  bucketStart?: string | null
 }
 
 export interface TrafficForecast {
@@ -27,29 +29,57 @@ export interface TrafficForecast {
   data: TrafficForecastRow[]
 }
 
-export function useTrafficForecast(targetTimeMs: number) {
+export function useTrafficForecast(targetTimeMs: number, observed: boolean) {
+  const [observedBucket, setObservedBucket] = useState(() => observedBucketStart(Date.now()))
+  const requestKey = observed ? observedBucket : targetTimeMs
   const [result, setResult] = useState<{
-    targetTimeMs: number
+    requestKey: number | null
     forecast?: TrafficForecast
   }>()
 
   useEffect(() => {
     const request = new AbortController()
-    void publicApi<TrafficForecast>('/map/forecast', {
-      params: { timestamp: targetTimeMs },
-      signal: request.signal,
-    }).then(
-      (forecast) => {
-        if (!request.signal.aborted) setResult({ targetTimeMs, forecast })
-      },
-      () => {
-        if (!request.signal.aborted) setResult({ targetTimeMs })
-      },
-    )
-    return () => request.abort()
-  }, [targetTimeMs])
+    let inFlight = false
 
-  const current = result?.targetTimeMs === targetTimeMs ? result : undefined
+    function refresh() {
+      if (inFlight) return
+      inFlight = true
+      const requestSpec = trafficRequest(observed, targetTimeMs)
+      void publicApi<TrafficForecast>(requestSpec.endpoint, {
+        params: requestSpec.params,
+        signal: request.signal,
+      }).then(
+        (forecast) => {
+          if (!request.signal.aborted) setResult({ requestKey, forecast })
+        },
+        () => {
+          if (!request.signal.aborted) setResult({ requestKey })
+        },
+      ).finally(() => { inFlight = false })
+    }
+
+    refresh()
+
+    if (!observed) return () => request.abort()
+
+    const syncObservedBucket = () => {
+      setObservedBucket(observedBucketStart(Date.now()))
+    }
+    const remainingUntilBucket = 900_000 - (Date.now() % 900_000)
+    const bucketTimer = window.setTimeout(syncObservedBucket, remainingUntilBucket)
+    const interval = window.setInterval(() => {
+      syncObservedBucket()
+      refresh()
+    }, 30_000)
+
+    return () => {
+      window.clearTimeout(bucketTimer)
+      window.clearInterval(interval)
+      request.abort()
+    }
+  }, [observed, requestKey, targetTimeMs])
+
+  const current = result?.requestKey === requestKey ? result : undefined
   return {
     forecast: current?.forecast,
     loading: current === undefined,
