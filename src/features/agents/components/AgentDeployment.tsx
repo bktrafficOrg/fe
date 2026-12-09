@@ -7,6 +7,8 @@ const options = [
   ['AGGREGATE_RETENTION_DAYS', '14', 'aggregate_retention'],
   ['METADATA_SYNC_SECONDS', '30', 'metadata'],
   ['TRAINING_POLL_SECONDS', '30', 'training'],
+  ['LOCAL_TRAINING_EPOCHS', '5', 'local_training_epochs'],
+  ['LOCAL_TRAINING_CRON', '0 3 * * *', 'local_training_cron'],
 ] as const
 
 export function AgentDeployment({

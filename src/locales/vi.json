@@ -1,4 +1,7 @@
 {
+  "fl.local_training": "Huấn luyện cục bộ",
+  "fl.local_training_epochs": "LOCAL_TRAINING_EPOCHS",
+  "fl.local_training_cron": "LOCAL_TRAINING_CRON",
   "fl.add_server": "Thêm máy chủ",
   "fl.view_edit_details": "Xem / sửa chi tiết",
   "fl.enable_server": "Bật máy chủ",
@@ -388,6 +391,8 @@
   "agents.deploy_aggregate_retention": "Số ngày lưu dữ liệu tổng hợp 15 phút để huấn luyện.",
   "agents.deploy_metadata": "Số giây giữa các lần đồng bộ siêu dữ liệu và chính sách. Đồ thị dùng TOPOLOGY_POLL_INTERVAL_SEC.",
   "agents.deploy_training": "Số giây giữa các lần kiểm tra vòng huấn luyện FL.",
+  "agents.deploy_local_training_epochs": "Số epoch mỗi lần huấn luyện cục bộ theo cron của agent, chạy cả khi không kết nối được FL Server. Số nguyên dương.",
+  "agents.deploy_local_training_cron": "Lịch cron 5 trường cho huấn luyện trên thiết bị. Mặc định chạy mỗi ngày lúc 03:00 theo múi giờ của agent. Chỉ huấn luyện khi có ít nhất 96 bucket 15 phút mới chứa quan sát thực.",
   "agents.wizard_connected": "Agent đã kết nối với hệ thống điều khiển! Bạn có thể hoàn tất thiết lập.",
   "agents.wizard_waiting": "Đang chờ agent kết nối…",
   "agents.wizard_check_failed": "Chưa kiểm tra được kết nối. Đang thử lại…",

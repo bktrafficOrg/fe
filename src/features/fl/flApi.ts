@@ -43,6 +43,8 @@ export type FLSettings = {
     schedule_cron: string
     schedule_timezone: string
   }
+  local_training_cron?: string
+  local_training_epochs?: number
   fedprox: {
     proximal_mu: number
     learning_rate: number

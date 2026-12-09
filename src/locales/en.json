@@ -1,4 +1,7 @@
 {
+  "fl.local_training": "Local training",
+  "fl.local_training_epochs": "LOCAL_TRAINING_EPOCHS",
+  "fl.local_training_cron": "LOCAL_TRAINING_CRON",
   "fl.add_server": "Add server",
   "fl.view_edit_details": "View / Edit details",
   "fl.enable_server": "Enable server",
@@ -390,6 +393,8 @@
   "agents.deploy_aggregate_retention": "Days to retain 15-minute aggregates for training.",
   "agents.deploy_metadata": "Seconds between metadata and policy syncs. Graph refresh uses TOPOLOGY_POLL_INTERVAL_SEC.",
   "agents.deploy_training": "Seconds between checks for FL training rounds.",
+  "agents.deploy_local_training_epochs": "Epochs per scheduled on-device training run. Runs on the agent's cron even when the FL server is unreachable. Positive integer.",
+  "agents.deploy_local_training_cron": "Five-field schedule for on-device training. The default runs daily at 03:00 in the agent’s time zone. Training requires at least 96 new 15-minute buckets with actual observations.",
   "agents.wizard_connected": "Agent connected to Control Plane! Ready to finish setup.",
   "agents.wizard_waiting": "Waiting for agent connection…",
   "agents.wizard_check_failed": "Could not check the connection. Retrying…",
