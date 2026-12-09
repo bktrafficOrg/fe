@@ -17,6 +17,8 @@ import { useAction } from '../../../utils/forms'
 import type { Agent, AgentCredentials, AgentFlMode } from '../types'
 import { AgentDeployment } from './AgentDeployment'
 import { AgentModeSelector } from './AgentModeSelector'
+import { CronScheduleBuilder } from '../../fl/CronScheduleBuilder'
+import { validCron } from '../../fl/validCron'
 
 const credentialFieldSx = { '& input': { fontFamily: 'monospace' } }
 
@@ -141,7 +143,88 @@ export function AgentConfiguration({
         >
           {t('agents.save_changes')}
         </Button>
+        <Divider flexItem />
+        <LocalTrainingSettings
+          key={JSON.stringify([agent.agentId, agent.localTrainingEpochs, agent.localTrainingCron])}
+          agent={agent}
+          onChanged={onChanged}
+        />
       </Stack>
     </Paper>
+  )
+}
+
+function LocalTrainingSettings({ agent, onChanged }: { agent: Agent; onChanged: () => void }) {
+  const { t } = useTranslation()
+  const [draft, setDraft] = useState<{ epochs?: string; cron?: string }>({})
+  const [saved, setSaved] = useState<{ localTrainingEpochs: number; localTrainingCron: string }>()
+  const action = useAction()
+  const currentEpochs = saved?.localTrainingEpochs ?? agent.localTrainingEpochs ?? 5
+  const currentCron = saved?.localTrainingCron ?? agent.localTrainingCron ?? '0 3 * * *'
+  const epochs = draft.epochs ?? String(currentEpochs)
+  const cron = draft.cron ?? currentCron
+  const parsedEpochs = Number(epochs)
+  const validEpochs = /^\d+$/.test(epochs) && Number.isSafeInteger(parsedEpochs) && parsedEpochs >= 1
+  const cronIsValid = validCron(cron)
+  const disabled = action.busy || agent.status === 'REVOKED'
+
+  return (
+    <form
+      style={{ width: '100%' }}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (disabled || !validEpochs || !cronIsValid) return
+        void action.run(async () => {
+          const config = await api<NonNullable<typeof saved>>(
+            `/agents/${encodeURIComponent(agent.agentId)}/config`,
+            'PATCH',
+            { localTrainingEpochs: parsedEpochs, localTrainingCron: cron.trim() },
+          )
+          setSaved(config)
+          setDraft({})
+          onChanged()
+        }, t('agents.local_training_saved'))
+      }}
+    >
+      <Stack spacing={1.5}>
+        <Typography component="h2" variant="h6">{t('agents.local_training')}</Typography>
+        <TextField
+          label={t('agents.local_training_epochs')}
+          type="number"
+          size="small"
+          value={epochs}
+          disabled={disabled}
+          slotProps={{ htmlInput: { min: 1, step: 1 } }}
+          onChange={(event) => setDraft({ ...draft, epochs: event.target.value })}
+          error={!validEpochs}
+          helperText={!validEpochs && t('fl.positive_int')}
+        />
+        <Typography component="h3" variant="subtitle2">{t('agents.local_training_schedule')}</Typography>
+        <CronScheduleBuilder
+          value={cron}
+          timeZone="Asia/Ho_Chi_Minh"
+          onChange={(value) => setDraft({ ...draft, cron: value })}
+          onBlur={() => undefined}
+          disabled={disabled}
+          error={cronIsValid ? undefined : t('fl.cron_error')}
+        />
+        <Typography variant="caption" color="text.secondary">
+          {t('agents.local_training_timezone')} {t('agents.deploy_local_training_cron')}
+        </Typography>
+        {action.error && <Alert severity="error">{action.error}</Alert>}
+        {action.success && <Alert severity="success">{action.success}</Alert>}
+        <Button
+          type="submit"
+          size="small"
+          variant="contained"
+          sx={{ alignSelf: 'flex-start' }}
+          loading={action.busy}
+          disabled={disabled || !validEpochs || !cronIsValid ||
+            (parsedEpochs === currentEpochs && cron.trim() === currentCron)}
+        >
+          {t('agents.save_changes')}
+        </Button>
+      </Stack>
+    </form>
   )
 }

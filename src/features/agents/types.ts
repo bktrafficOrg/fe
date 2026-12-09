@@ -59,6 +59,8 @@ export type Agent = {
   description?: string
   status: AgentStatus
   flMode?: AgentFlMode
+  localTrainingEpochs?: number
+  localTrainingCron?: string
   setupCompleted?: boolean
   controlPlaneConnectedAt?: string | null
   schemaVersion: string

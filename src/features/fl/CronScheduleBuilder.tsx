@@ -36,7 +36,13 @@ function readSchedule(parts: string[]) {
   const minuteOfHour = wholeNumber(minute, 59)
   if (minuteOfHour === undefined) return
   if (hour === '*' && weekday === '*') {
-    return { frequency: 'hourly', minute: minuteOfHour } as const
+    return { frequency: 'hourly', minute: minuteOfHour, interval: 1 } as const
+  }
+
+  const hourStep = /^\*\/(\d+)$/.exec(hour)
+  const hourInterval = hourStep && wholeNumber(hourStep[1], 23)
+  if (weekday === '*' && hourInterval) {
+    return { frequency: 'hourly', minute: minuteOfHour, interval: hourInterval } as const
   }
 
   const hourOfDay = wholeNumber(hour, 23)
@@ -71,7 +77,7 @@ export function CronScheduleBuilder({
   timeZone: string
   onChange: (cron: string) => void
   onBlur: () => void
-  inputRef: Ref<HTMLInputElement>
+  inputRef?: Ref<HTMLInputElement>
   disabled: boolean
   error?: string
 }) {
@@ -102,20 +108,18 @@ export function CronScheduleBuilder({
       { count: schedule.interval },
     )
   } else if (schedule?.frequency === 'hourly') {
-    summary = t('fl.cron_runs_hourly', { minute: twoDigits(schedule.minute) })
+    summary = t(
+      schedule.interval === 1 ? 'fl.cron_runs_hourly'
+        : 24 % schedule.interval === 0 ? 'fl.cron_runs_every_hours'
+        : 'fl.cron_runs_within_day',
+      { count: schedule.interval, minute: twoDigits(schedule.minute) },
+    )
   } else if (schedule) {
     const time = `${twoDigits(schedule.hour)}:${twoDigits(schedule.minute)}`
     summary =
       schedule.frequency === 'daily'
         ? t('fl.cron_runs_daily', { time })
         : t('fl.cron_runs_weekly', { time, day: t(`fl.cron_day_${schedule.day}`) })
-  } else if (valid && parts.slice(2).every((part) => part === '*')) {
-    const step = /^\*\/(\d+)$/.exec(parts[1])
-    const hourInterval = step && wholeNumber(step[1], 23)
-    const minute = wholeNumber(parts[0], 59)
-    if (hourInterval && 24 % hourInterval === 0 && minute !== undefined) {
-      summary = t('fl.cron_runs_every_hours', { count: hourInterval, minute: twoDigits(minute) })
-    }
   }
 
   const selectProps = { onBlur, disabled }
@@ -173,6 +177,21 @@ export function CronScheduleBuilder({
                   {t('fl.cron_every_minutes', { count: interval })}
                 </option>
               ))}
+          </ScheduleSelect>
+        )}
+        {visual?.frequency === 'hourly' && (
+          <ScheduleSelect
+            id={`${id}-hour-interval`}
+            label={t('fl.cron_interval_label')}
+            value={visual.interval}
+            onChange={(value) => updateField(1, value === '1' ? '*' : `*/${value}`)}
+            {...selectProps}
+          >
+            {hours.slice(1).map((interval) => (
+              <option key={interval} value={interval}>
+                {t('fl.cron_every_hours', { count: interval })}
+              </option>
+            ))}
           </ScheduleSelect>
         )}
         {visual?.frequency === 'weekly' && (

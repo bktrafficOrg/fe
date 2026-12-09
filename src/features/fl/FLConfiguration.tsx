@@ -28,7 +28,6 @@ import type {
   FLSettings,
   QualityMode,
 } from './flApi'
-import { validCron } from './validCron'
 
 const modes = ['ABSOLUTE', 'RATIO', 'BOTH', 'DISABLED'] as const
 const hasAbsolute = (mode: QualityMode) =>
@@ -47,8 +46,6 @@ const required = z.string().trim().min(1, { error: 'fl.required' })
 
 const schema = z.object({
   admissionMode: z.enum(admissionModes),
-  local_training_epochs: positiveInt,
-  local_training_cron: required.refine(validCron, { error: 'fl.cron_error' }),
   round: z
     .object({
       min_clients: positiveInt,
@@ -157,8 +154,6 @@ export function FLConfiguration({
     resolver: zodResolver(schema),
     defaultValues: {
       admissionMode: config.admissionMode ?? 'ACCEPT_ALL',
-      local_training_epochs: String(config.local_training_epochs ?? 5),
-      local_training_cron: config.local_training_cron ?? '0 3 * * *',
       round: {
         ...config.round,
         min_clients: String(config.round.min_clients),
@@ -296,15 +291,6 @@ export function FLConfiguration({
               />
             ))}
           </FormSection>
-          <FormSection title={t('fl.local_training')}>
-            <ConfigField control={control} name="local_training_epochs" numeric />
-            <ConfigField
-              control={control}
-              name="local_training_cron"
-              numeric={false}
-              description={t('agents.deploy_local_training_cron')}
-            />
-          </FormSection>
           <FormSection title={t('fl.quality_gate')}>
             <FormControl sx={{ gridColumn: '1 / -1' }}>
               <FormLabel id="fl-quality-mode">{t('fl.mode')}</FormLabel>
@@ -431,12 +417,10 @@ function ConfigField({
   control,
   name,
   numeric,
-  description,
 }: {
   control: FormControlType
   name: FieldPath<Fields>
   numeric: boolean
-  description?: string
 }) {
   const { t } = useTranslation()
   return (
@@ -454,9 +438,7 @@ function ConfigField({
           slotProps={{ htmlInput: numeric ? { step: 'any' } : undefined }}
           label={t(`fl.${name.split('.').at(-1)}`)}
           error={Boolean(fieldState.error)}
-          helperText={
-            fieldState.error?.message ? t(fieldState.error.message) : description
-          }
+          helperText={fieldState.error?.message && t(fieldState.error.message)}
         />
       )}
     />
