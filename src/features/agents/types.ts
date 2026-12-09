@@ -52,6 +52,27 @@ export type AgentTrainingMetrics = {
   mae?: number
   rmse?: number
 }
+export type LocalTrainingMetrics = {
+  trainedAt: string
+  baseModelVersion: string
+} & (
+  | { status: 'skipped'; epochs: 0; samplesCount: 0 }
+  | {
+      status: 'completed'
+      epochs: number
+      samplesCount: number
+      trainLoss: number
+      valLoss?: number
+      mae: number
+      rmse: number
+    }
+)
+
+export type LocalTrainingSettings = {
+  enforceMinBuckets: boolean
+  minTrainingBuckets: number
+}
+
 export type Agent = {
   agentId: string
   ownerId: string | null
@@ -61,6 +82,8 @@ export type Agent = {
   flMode?: AgentFlMode
   localTrainingEpochs?: number
   localTrainingCron?: string
+  autoLocalTrainEnabled?: boolean
+  localTraining?: LocalTrainingSettings
   setupCompleted?: boolean
   controlPlaneConnectedAt?: string | null
   schemaVersion: string
@@ -68,6 +91,9 @@ export type Agent = {
   lastSeenAt?: string | null
   nodeCount: number
   latestTrainingMetrics?: AgentTrainingMetrics | null
+  latestFederatedTraining?: AgentTrainingMetrics | null
+  latestLocalTraining?: LocalTrainingMetrics | null
+  localTrainingHistory?: LocalTrainingMetrics[]
   health: AgentHealth
 }
 export type RoadNode = {

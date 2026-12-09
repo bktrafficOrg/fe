@@ -3,9 +3,11 @@ import {
   Alert,
   Button,
   Divider,
+  FormControlLabel,
   InputAdornment,
   Paper,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from '@mui/material'
@@ -14,7 +16,7 @@ import { CopyButton } from '../../../components/CopyButton'
 import { Confirm } from '../../../components/ui'
 import { api } from '../../../services/http'
 import { useAction } from '../../../utils/forms'
-import type { Agent, AgentCredentials, AgentFlMode } from '../types'
+import type { Agent, AgentCredentials, AgentFlMode, LocalTrainingSettings as BucketSettings } from '../types'
 import { AgentDeployment } from './AgentDeployment'
 import { AgentModeSelector } from './AgentModeSelector'
 import { CronScheduleBuilder } from '../../fl/CronScheduleBuilder'
@@ -144,8 +146,13 @@ export function AgentConfiguration({
           {t('agents.save_changes')}
         </Button>
         <Divider flexItem />
+        <AutoLocalTrainingSwitch
+          key={JSON.stringify([agent.agentId, agent.autoLocalTrainEnabled])}
+          agent={agent}
+          onChanged={onChanged}
+        />
         <LocalTrainingSettings
-          key={JSON.stringify([agent.agentId, agent.localTrainingEpochs, agent.localTrainingCron])}
+          key={JSON.stringify([agent.agentId, agent.localTrainingEpochs, agent.localTrainingCron, agent.localTraining])}
           agent={agent}
           onChanged={onChanged}
         />
@@ -154,18 +161,61 @@ export function AgentConfiguration({
   )
 }
 
+function AutoLocalTrainingSwitch({ agent, onChanged }: { agent: Agent; onChanged: () => void }) {
+  const { t } = useTranslation()
+  const action = useAction()
+  const [saved, setSaved] = useState<boolean>()
+
+  return (
+    <>
+      <FormControlLabel
+        label={t('agents.auto_local_train')}
+        control={
+          <Switch
+            checked={saved ?? agent.autoLocalTrainEnabled ?? true}
+            disabled={action.busy || agent.status === 'REVOKED'}
+            onChange={(_, checked) => {
+              void action.run(async () => {
+                const config = await api<{ autoLocalTrainEnabled: boolean }>(
+                  `/agents/${encodeURIComponent(agent.agentId)}/config`,
+                  'PATCH',
+                  { autoLocalTrainEnabled: checked },
+                )
+                setSaved(config.autoLocalTrainEnabled)
+                onChanged()
+              })
+            }}
+          />
+        }
+      />
+      {action.error && <Alert severity="error">{action.error}</Alert>}
+    </>
+  )
+}
+
 function LocalTrainingSettings({ agent, onChanged }: { agent: Agent; onChanged: () => void }) {
   const { t } = useTranslation()
-  const [draft, setDraft] = useState<{ epochs?: string; cron?: string }>({})
-  const [saved, setSaved] = useState<{ localTrainingEpochs: number; localTrainingCron: string }>()
+  const [draft, setDraft] = useState<{ epochs?: string; cron?: string; enforce?: boolean; buckets?: string }>({})
+  const [saved, setSaved] = useState<{ localTrainingEpochs: number; localTrainingCron: string; localTraining: BucketSettings }>()
   const action = useAction()
   const currentEpochs = saved?.localTrainingEpochs ?? agent.localTrainingEpochs ?? 5
   const currentCron = saved?.localTrainingCron ?? agent.localTrainingCron ?? '0 3 * * *'
+  const currentTraining = saved?.localTraining ?? agent.localTraining
+  const currentEnforce = currentTraining?.enforceMinBuckets ?? true
+  const currentBuckets = currentTraining?.minTrainingBuckets ?? 96
+  const enforce = draft.enforce ?? currentEnforce
+  const buckets = draft.buckets ?? String(currentBuckets)
+  const parsedBuckets = Number(buckets)
+  const validBuckets = /^\d+$/.test(buckets) && parsedBuckets >= 1 && parsedBuckets <= 10000
+  const savedBucketValue = validBuckets ? parsedBuckets : currentBuckets
   const epochs = draft.epochs ?? String(currentEpochs)
   const cron = draft.cron ?? currentCron
   const parsedEpochs = Number(epochs)
   const validEpochs = /^\d+$/.test(epochs) && Number.isSafeInteger(parsedEpochs) && parsedEpochs >= 1
   const cronIsValid = validCron(cron)
+  const canSave = validEpochs && cronIsValid && (!enforce || validBuckets)
+  const changed = parsedEpochs !== currentEpochs || cron.trim() !== currentCron ||
+    enforce !== currentEnforce || savedBucketValue !== currentBuckets
   const disabled = action.busy || agent.status === 'REVOKED'
 
   return (
@@ -173,12 +223,16 @@ function LocalTrainingSettings({ agent, onChanged }: { agent: Agent; onChanged: 
       style={{ width: '100%' }}
       onSubmit={(event) => {
         event.preventDefault()
-        if (disabled || !validEpochs || !cronIsValid) return
+        if (disabled || !canSave || !changed) return
         void action.run(async () => {
           const config = await api<NonNullable<typeof saved>>(
             `/agents/${encodeURIComponent(agent.agentId)}/config`,
             'PATCH',
-            { localTrainingEpochs: parsedEpochs, localTrainingCron: cron.trim() },
+            {
+              localTrainingEpochs: parsedEpochs,
+              localTrainingCron: cron.trim(),
+              localTraining: { enforceMinBuckets: enforce, minTrainingBuckets: savedBucketValue },
+            },
           )
           setSaved(config)
           setDraft({})
@@ -198,6 +252,27 @@ function LocalTrainingSettings({ agent, onChanged }: { agent: Agent; onChanged: 
           onChange={(event) => setDraft({ ...draft, epochs: event.target.value })}
           error={!validEpochs}
           helperText={!validEpochs && t('fl.positive_int')}
+        />
+        <FormControlLabel
+          label={t('agents.enforce_minimum_buckets')}
+          control={
+            <Switch
+              checked={enforce}
+              disabled={disabled}
+              onChange={(_, checked) => setDraft({ ...draft, enforce: checked })}
+            />
+          }
+        />
+        <TextField
+          label={t('agents.minimum_training_buckets')}
+          type="number"
+          size="small"
+          value={buckets}
+          disabled={disabled || !enforce}
+          slotProps={{ htmlInput: { min: 1, max: 10000, step: 1 } }}
+          onChange={(event) => setDraft({ ...draft, buckets: event.target.value })}
+          error={enforce && !validBuckets}
+          helperText={enforce && !validBuckets && t('agents.minimum_training_buckets_range')}
         />
         <Typography component="h3" variant="subtitle2">{t('agents.local_training_schedule')}</Typography>
         <CronScheduleBuilder
@@ -219,8 +294,7 @@ function LocalTrainingSettings({ agent, onChanged }: { agent: Agent; onChanged: 
           variant="contained"
           sx={{ alignSelf: 'flex-start' }}
           loading={action.busy}
-          disabled={disabled || !validEpochs || !cronIsValid ||
-            (parsedEpochs === currentEpochs && cron.trim() === currentCron)}
+          disabled={disabled || !canSave || !changed}
         >
           {t('agents.save_changes')}
         </Button>

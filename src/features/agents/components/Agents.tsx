@@ -68,6 +68,7 @@ import {
 import { SchemaVersionChip } from '../../../components/SchemaVersionChip'
 import { flPollMs, flStatusPath, type FLStatus } from '../../fl/flApi'
 import { submitForm, useAction } from '../../../utils/forms'
+import { AgentQuickActions } from './AgentQuickActions'
 import { AgentStatistics } from './AgentStatistics'
 import { AgentPlanSummary } from './AgentPlanSummary'
 import { AgentConfiguration } from './AgentConfiguration'
@@ -824,7 +825,15 @@ export function AgentDetail({
         aria-labelledby="agent-tab-1"
         hidden={tab !== 1}
       >
-        {agent.data && <AgentStatistics metrics={agent.data.latestTrainingMetrics} />}
+        {agent.data && (
+          <Stack spacing={2}>
+            {!readOnly && <AgentQuickActions key={agent.data.agentId} agent={agent.data} />}
+            <AgentStatistics
+              metrics={agent.data.latestFederatedTraining ?? agent.data.latestTrainingMetrics}
+              localMetrics={agent.data.latestLocalTraining}
+            />
+          </Stack>
+        )}
       </Box>
       <Box
         role="tabpanel"
