@@ -173,20 +173,16 @@ export default function FLServerDetailPage({
         )}
         {snapshot && (
           <Stack spacing={2}>
-            {tab === 1 && (
-              <FLServerCredentials key={serverId} serverId={serverId} />
-            )}
-            <FLConfiguration
-              key={snapshot.etag}
-              snapshot={snapshot}
-              active={tab === 1}
-              save={save}
-              reload={() => setRequest((value) => value + 1)}
-              conflict={conflict}
-              loading={loading || mutation.busy}
-            />
             <Paper variant="outlined" sx={{ p: 2 }}>
-              <Stack spacing={1.5}>
+              <Stack
+                direction="row"
+                sx={{
+                  gap: 1,
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                }}
+              >
                 <Stack
                   direction="row"
                   sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap' }}
@@ -203,9 +199,6 @@ export default function FLServerDetailPage({
                     )}
                   />
                 </Stack>
-                <Typography variant="body2" color="text.secondary">
-                  {t('fl.pause_description')}
-                </Typography>
                 <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
                   <Button
                     variant="contained"
@@ -235,7 +228,22 @@ export default function FLServerDetailPage({
                   </Button>
                 </Stack>
               </Stack>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                {t('fl.pause_description')}
+              </Typography>
             </Paper>
+            {tab === 1 && (
+              <FLServerCredentials key={serverId} serverId={serverId} />
+            )}
+            <FLConfiguration
+              key={snapshot.etag}
+              snapshot={snapshot}
+              active={tab === 1}
+              save={save}
+              reload={() => setRequest((value) => value + 1)}
+              conflict={conflict}
+              loading={loading || mutation.busy}
+            />
           </Stack>
         )}
       </Box>
