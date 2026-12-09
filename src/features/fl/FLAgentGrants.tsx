@@ -14,26 +14,9 @@ import {
 import { useTranslation } from 'react-i18next'
 import { ErrorNote } from '../../components/ui'
 import { useResource } from '../../hooks/useApi'
-import { api, cursor, type Page } from '../../services/http'
 import { message, useAction } from '../../utils/forms'
 import type { Agent } from '../agents/types'
-import { grantFLAccess, revokeFLAccess, serverGrantsPath } from './flApi'
-
-async function listAgents(signal: AbortSignal) {
-  const agents: Agent[] = []
-  let after: string | null = null
-  do {
-    const page: Page & { agents: Agent[] } = await api(
-      cursor('/agents', after),
-      'GET',
-      undefined,
-      { signal },
-    )
-    agents.push(...page.agents)
-    after = page.nextCursor
-  } while (after)
-  return agents
-}
+import { grantFLAccess, listAgents, revokeFLAccess, serverGrantsPath } from './flApi'
 
 export function FLAgentGrants({
   serverId,

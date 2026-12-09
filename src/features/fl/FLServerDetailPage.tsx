@@ -20,6 +20,7 @@ import { useResource } from '../../hooks/useApi'
 import { ApiError } from '../../services/http'
 import { message, useAction } from '../../utils/forms'
 import { FLConfiguration } from './FLConfiguration'
+import { FLServerConnection } from './FLServerConnection'
 import { FLServerCredentials } from './FLServerCredentials'
 import { FLServerDeleteDialog } from './FLServerDeleteDialog'
 import { FLAuditHistory, FLOverview } from './FLServerPanels'
@@ -32,7 +33,7 @@ import {
 } from './flApi'
 import type { ConfigResponse, FLServer, FLSnapshot } from './flApi'
 
-const tabs = ['overview', 'configuration', 'audit_history'] as const
+const tabs = ['overview', 'configuration', 'audit_history', 'connection_access'] as const
 
 export default function FLServerDetailPage({
   serverId,
@@ -261,6 +262,14 @@ export default function FLServerDetailPage({
         hidden={tab !== 2}
       >
         {tab === 2 && <FLAuditHistory serverId={serverId} />}
+      </Box>
+      <Box
+        role="tabpanel"
+        id="fl-panel-3"
+        aria-labelledby="fl-tab-3"
+        hidden={tab !== 3}
+      >
+        {tab === 3 && <FLServerConnection key={serverId} serverId={serverId} />}
       </Box>
       <Snackbar
         open={Boolean(notice)}

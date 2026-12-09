@@ -1,4 +1,5 @@
-import { api, apiResponse } from '../../services/http'
+import { api, apiResponse, cursor, type Page } from '../../services/http'
+import type { Agent } from '../agents/types'
 
 export const flApiPath = '/admin/fl-servers'
 export const flPagePath = '/console/admin/fl-servers'
@@ -6,6 +7,14 @@ export const flPollMs = 12_000
 export const flStatusPath = '/fl/status'
 
 export type FLStatus = { schemaVersions: string[] }
+
+export type AccessPolicy = 'ACCEPT_ALL' | 'WHITELIST'
+export type FLConnectionSettings = {
+  grpcAddr: string | null
+  accessPolicy: AccessPolicy
+  whitelistedAgentIds: string[]
+}
+export type FLServerDetail = FLConnectionSettings & { serverId: string; name: string }
 
 export type FLServer = {
   serverId: string
@@ -72,6 +81,25 @@ export type FLRound = {
 
 export function serverApiPath(id: string) {
   return `${flApiPath}/${encodeURIComponent(id)}`
+}
+
+export const patchFLConnection = (id: string, settings: FLConnectionSettings) =>
+  api<FLServerDetail>(`${serverApiPath(id)}/connection`, 'PATCH', settings)
+
+export async function listAgents(signal: AbortSignal) {
+  const agents: Agent[] = []
+  let after: string | null = null
+  do {
+    const page: Page & { agents: Agent[] } = await api(
+      cursor('/agents', after),
+      'GET',
+      undefined,
+      { signal },
+    )
+    agents.push(...page.agents)
+    after = page.nextCursor
+  } while (after)
+  return agents
 }
 
 async function configRequest(

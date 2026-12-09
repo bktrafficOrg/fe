@@ -3,7 +3,6 @@ import { DockerDeployment } from '../../../components/DockerDeployment'
 const options = [
   ['LOCAL_INGEST_PORT', '8080', 'port'],
   ['TIMEZONE', 'Asia/Ho_Chi_Minh', 'timezone'],
-  ['GRPC_FL_SERVER', '', 'grpc'],
   ['RAW_RETENTION_DAYS', '3', 'raw_retention'],
   ['AGGREGATE_RETENTION_DAYS', '14', 'aggregate_retention'],
   ['METADATA_SYNC_SECONDS', '30', 'metadata'],
