@@ -5,13 +5,13 @@ import { languages } from './languages'
 
 const supportedLngs = languages.map(({ code }) => code)
 const savedLanguage = savedPreference('bktraffic:language')
-const language = supportedLngs.find((code) => code === savedLanguage) ?? 'vi'
+const language = supportedLngs.find((code) => code === savedLanguage) ?? 'en'
 void i18n.use(initReactI18next).init({
   resources: Object.fromEntries(
     languages.map(({ code, translation }) => [code, { translation }]),
   ),
   lng: language,
-  fallbackLng: 'vi',
+  fallbackLng: 'en',
   supportedLngs,
   keySeparator: false,
   interpolation: { escapeValue: false },

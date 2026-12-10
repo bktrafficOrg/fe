@@ -254,41 +254,43 @@ export function Subscriptions({
               <li>{t('billing.monitor_heartbeat_and_rotate_api_keys')}</li>
               <li>
                 {plan.plan === 'FREE'
-                  ? t('billing.submit_a_request_for_admin_approval')
+                  ? t('billing.free_included_on_signup')
                   : t('billing.upgrade_from_the_free_plan')}
               </li>
             </ul>
-            <Button
-              size="small"
-              variant={plan.plan === 'PLUS' ? 'contained' : 'outlined'}
-              disabled={
-                profile.role === 'ADMIN' ||
-                current.loading ||
-                !current.data ||
-                Boolean(pending) ||
-                active?.plan === plan.plan ||
-                action.busy ||
-                history.loading
-              }
-              onClick={() =>
-                void action.run(async () => {
-                  await api('/users/me/subscriptions', 'POST', {
-                    plan: plan.plan,
-                  })
-                  await reload()
-                }, t('billing.request_submitted_for_admin_review'))
-              }
-            >
-              {profile.role === 'ADMIN'
-                ? t('billing.available_to_users')
-                : active?.plan === plan.plan
-                  ? t('common.current_plan')
-                  : pending?.plan === plan.plan
-                    ? t('billing.request_submitted')
-                    : active
-                      ? t('billing.switch_to_this_plan')
-                      : t('billing.request_plan')}
-            </Button>
+            {!(plan.plan === 'FREE' && active?.plan === 'FREE') && (
+              <Button
+                size="small"
+                variant={plan.plan === 'PLUS' ? 'contained' : 'outlined'}
+                disabled={
+                  profile.role === 'ADMIN' ||
+                  current.loading ||
+                  !current.data ||
+                  Boolean(pending) ||
+                  active?.plan === plan.plan ||
+                  action.busy ||
+                  history.loading
+                }
+                onClick={() =>
+                  void action.run(async () => {
+                    await api('/users/me/subscriptions', 'POST', {
+                      plan: plan.plan,
+                    })
+                    await reload()
+                  }, t('billing.request_submitted_for_admin_review'))
+                }
+              >
+                {profile.role === 'ADMIN'
+                  ? t('billing.available_to_users')
+                  : active?.plan === plan.plan
+                    ? t('common.current_plan')
+                    : pending?.plan === plan.plan
+                      ? t('billing.request_submitted')
+                      : active
+                        ? t('billing.switch_to_this_plan')
+                        : t('billing.request_plan')}
+              </Button>
+            )}
           </article>
         ))}
       </div>

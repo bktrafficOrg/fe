@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import HubOutlined from '@mui/icons-material/HubOutlined'
 import Add from '@mui/icons-material/Add'
 import Remove from '@mui/icons-material/Remove'
@@ -8,6 +8,7 @@ import {
   Divider,
   IconButton,
   Paper,
+  Snackbar,
   Stack,
   Typography,
 } from '@mui/material'
@@ -16,6 +17,7 @@ import { latLngBounds, type Map as LeafletMap } from 'leaflet'
 import {
   MapContainer,
   Polyline,
+  Popup,
   TileLayer,
   Tooltip,
   useMap,
@@ -30,9 +32,12 @@ import {
   type TrafficPosition,
   useTrafficForecast,
 } from '../hooks/useTrafficForecast'
+import { useCurrentLocation } from '../hooks/useCurrentLocation'
+import type { Location } from '../hooks/currentLocation'
+import { nearestTrafficNode, type SelectedTrafficNode } from '../nearestTrafficNode'
+import { CurrentLocationControl } from './CurrentLocationControl'
 import { MapTopRightMenu } from './MapTopRightMenu'
-import { FlyToPlace, PlaceSearch } from './PlaceSearch'
-import type { PlacePosition } from '../hooks/useGeocode'
+import { FlyToPlace, PlaceSearch, type PlaceTarget } from './PlaceSearch'
 import { TimeHorizonSlider } from './TimeHorizonSlider'
 import { trafficColors, trafficLineStyle } from '../traffic-style'
 import { forecastTargetTime, observedBucketStart } from '../forecastHorizons'
@@ -101,9 +106,6 @@ function MapZoomControls({ map }: { map: LeafletMap }) {
       sx={[
         glassSurface,
         {
-          ...widget,
-          right: 16,
-          bottom: { xs: 'calc(100% + 8px)', sm: 0 },
           borderRadius: 2.5,
           p: 0,
           pointerEvents: 'auto',
@@ -153,16 +155,64 @@ export default function TrafficMapPage({
     minutes: 0,
     targetTimeMs: observedBucketStart(Date.now()),
   }))
-  const [place, setPlace] = useState<PlacePosition | null>(null)
+  const [place, setPlace] = useState<PlaceTarget | null>(null)
+  const location = useCurrentLocation()
+  const [currentLocation, setCurrentLocation] = useState<Location | null>(null)
+  const [pendingLocation, setPendingLocation] = useState<TrafficPosition>()
+  const [locationFocused, setLocationFocused] = useState(false)
+  const [noNearbyNode, setNoNearbyNode] = useState(false)
+  const [selectedNode, setSelectedNode] = useState<SelectedTrafficNode | null>(null)
+  const [nearbyPosition, setNearbyPosition] = useState<TrafficPosition>()
   const observed = selection.minutes === 0
   const { forecast, loading, error } = useTrafficForecast(
     selection.targetTimeMs, observed,
   )
-  const routes = (forecast?.data ?? []).flatMap((row) =>
+  const routes = useMemo(() => (forecast?.data ?? []).flatMap((row) =>
     row.polyline && row.polyline.length >= 2
       ? [{ ...row, polyline: row.polyline }]
       : [],
-  )
+  ), [forecast])
+
+  const focusNearestNode = useCallback((position: TrafficPosition) => {
+    const nearby = nearestTrafficNode(position, routes)
+    setSelectedNode(nearby)
+    setNearbyPosition(nearby?.position)
+    setNoNearbyNode(!nearby)
+  }, [routes])
+
+  useEffect(() => {
+    if (!pendingLocation || !forecast) return
+    let active = true
+    queueMicrotask(() => {
+      if (!active) return
+      focusNearestNode(pendingLocation)
+      setPendingLocation(undefined)
+    })
+    return () => { active = false }
+  }, [focusNearestNode, forecast, pendingLocation])
+
+  useEffect(() => {
+    if (!map) return
+    const stopFocus = () => {
+      setLocationFocused(false)
+      setPendingLocation(undefined)
+    }
+    map.on('dragstart', stopFocus)
+    return () => { map.off('dragstart', stopFocus) }
+  }, [map])
+
+  function locate() {
+    location.locate((found) => {
+      setCurrentLocation(found)
+      setPlace({ position: found.position, currentLocation: true })
+      setLocationFocused(true)
+      setNoNearbyNode(false)
+      setSelectedNode(null)
+      setNearbyPosition(undefined)
+      setPendingLocation(found.position)
+    })
+  }
+
   const speedFormat = new Intl.NumberFormat(i18n.resolvedLanguage, {
     maximumFractionDigits: 1,
   })
@@ -230,7 +280,12 @@ export default function TrafficMapPage({
             paths={routes.map(({ polyline }) => polyline)}
             hasSearched={place !== null}
           />
-          <FlyToPlace position={place} />
+          <FlyToPlace
+            target={place}
+            currentPosition={currentLocation?.position ?? null}
+            accuracy={currentLocation?.accuracy}
+            nearbyPosition={nearbyPosition}
+          />
           {routes.map(
             ({
               nodeId,
@@ -244,13 +299,11 @@ export default function TrafficMapPage({
               stale,
               disputed,
               bucketStart,
-            }) => (
-              <Polyline
-                key={nodeId}
-                positions={polyline}
-                pathOptions={trafficLineStyle(level, stale, disputed)}
-              >
-                <Tooltip sticky>
+            }) => {
+              const active = selectedNode?.nodeId === nodeId
+              const style = trafficLineStyle(level, stale, disputed)
+              const details = (
+                <>
                   <strong>{nodeName?.trim() || nodeId}</strong>
                   <div>{t(`traffic_map.level.${level}`)}</div>
                   <div>
@@ -289,9 +342,40 @@ export default function TrafficMapPage({
                     <div>{t('traffic_map.observed_bucket', { time: formatDate(bucketStart) })}</div>
                   )}
                   {stale && <div>{t(observed ? 'traffic_map.observed_fallback' : 'traffic_map.stale')}</div>}
-                </Tooltip>
-              </Polyline>
-            ),
+                </>
+              )
+              return (
+                <Fragment key={nodeId}>
+                  <Polyline
+                    positions={polyline}
+                    pathOptions={active ? { ...style, weight: (style.weight ?? 5) + 4, opacity: 1 } : style}
+                    eventHandlers={{
+                      click: ({ latlng }) => {
+                        location.cancel()
+                        setPendingLocation(undefined)
+                        setLocationFocused(false)
+                        setNoNearbyNode(false)
+                        setSelectedNode({ nodeId, position: [latlng.lat, latlng.lng] })
+                      },
+                    }}
+                  >
+                    {!active && <Tooltip sticky>{details}</Tooltip>}
+                  </Polyline>
+                  {active && (
+                    <Popup
+                      position={selectedNode.position}
+                      autoPan={false}
+                      eventHandlers={{
+                        remove: () => setSelectedNode((previous) =>
+                          previous === selectedNode ? null : previous),
+                      }}
+                    >
+                      {details}
+                    </Popup>
+                  )}
+                </Fragment>
+              )
+            },
           )}
         </MapContainer>
       </Box>
@@ -347,7 +431,18 @@ export default function TrafficMapPage({
           spacing={0.75}
           sx={{ gridArea: 'search', width: 'min(340px, 100%)', mx: 'auto' }}
         >
-          <PlaceSearch onPlace={setPlace} />
+          <PlaceSearch
+            near={currentLocation?.position}
+            onPlace={(target) => {
+              location.cancel()
+              setPlace(target)
+              setLocationFocused(false)
+              setPendingLocation(undefined)
+              setSelectedNode(null)
+              setNearbyPosition(undefined)
+              setNoNearbyNode(false)
+            }}
+          />
           {basemap && !basemap.url && (
             <Alert severity="warning" sx={compactAlert}>
               {t(
@@ -378,7 +473,32 @@ export default function TrafficMapPage({
           pointerEvents: 'none',
         }}
       >
-        {map && <MapZoomControls map={map} />}
+        {map && (
+          <Stack
+            spacing={1}
+            sx={{
+              ...widget,
+              right: 16,
+              bottom: { xs: 'calc(100% + 8px)', sm: 0 },
+              pointerEvents: 'auto',
+            }}
+          >
+            <MapZoomControls map={map} />
+            <CurrentLocationControl
+              active={locationFocused}
+              loading={location.busy}
+              error={location.error}
+              onLocate={locate}
+              onDismissError={location.cancel}
+            />
+          </Stack>
+        )}
+        <Snackbar
+          open={noNearbyNode}
+          autoHideDuration={4500}
+          onClose={() => setNoNearbyNode(false)}
+          message={t('traffic_map.no_nearby_node')}
+        />
         <Stack
           spacing={0.5}
           sx={{

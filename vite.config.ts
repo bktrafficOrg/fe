@@ -10,6 +10,7 @@ export default defineConfig(({ mode }) => {
     ...Object.fromEntries(
       [
         '/users',
+        '/api/versions',
         '/agents',
         '/topology',
         '/nodes',
@@ -18,6 +19,8 @@ export default defineConfig(({ mode }) => {
         '/admin/fl-servers',
         '/map/config',
         '/map/search',
+        '/api/map/suggest',
+        '/api/locations',
         '^/auth/(?:providers|google(?:/callback)?|refresh|logout|password/[^/?]+)(?:[?]|$)',
       ].map((path) => [path, { target }]),
     ),

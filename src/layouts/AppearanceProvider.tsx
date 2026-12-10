@@ -14,9 +14,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<ColorMode>(() => {
     const saved = savedPreference('bktraffic:theme')
     if (saved === 'dark' || saved === 'light') return saved
-    return window.matchMedia('(prefers-color-scheme: dark)').matches
-      ? 'dark'
-      : 'light'
+    return 'light'
   })
   useEffect(() => {
     document.documentElement.dataset.theme = mode

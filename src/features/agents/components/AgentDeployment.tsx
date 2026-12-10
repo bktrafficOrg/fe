@@ -20,11 +20,7 @@ export function AgentDeployment({
 }) {
   return (
     <DockerDeployment
-      tags={import.meta.env.VITE_EDGE_AGENT_TAGS}
-      image={
-        import.meta.env.VITE_EDGE_AGENT_IMAGE ||
-        'ghcr.io/bktrafficorg/bktraffic-edge-agent'
-      }
+      component="agent"
       service="edge-agent"
       container="bktraffic-edge-agent"
       port="127.0.0.1:8080:8080"

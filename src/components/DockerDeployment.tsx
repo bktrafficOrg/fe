@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import Refresh from '@mui/icons-material/Refresh'
 import ExpandMore from '@mui/icons-material/ExpandMore'
 import {
   Accordion,
   AccordionDetails,
   AccordionSummary,
   Box,
+  IconButton,
   MenuItem,
   Stack,
   Table,
@@ -16,9 +18,11 @@ import {
   TextField,
   ToggleButton,
   ToggleButtonGroup,
+  Tooltip,
   Typography,
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
+import { useImageVersions, type ImageComponent } from '../hooks/useImageVersions'
 import { CopyButton } from './CopyButton'
 
 type Mode = 'cli' | 'compose'
@@ -26,8 +30,7 @@ const shell = (value: string) => "'" + value.replaceAll("'", "'\"'\"'") + "'"
 const yaml = (value: string) => JSON.stringify(value.replace(/\$/g, () => '$$'))
 
 export function DockerDeployment({
-  image,
-  tags,
+  component,
   service,
   container,
   port,
@@ -39,8 +42,7 @@ export function DockerDeployment({
   useHostGateway = false,
   prompt = 'agents.deploy_paste',
 }: {
-  image: string
-  tags?: string
+  component: ImageComponent
   service: string
   container: string
   port: string
@@ -54,23 +56,12 @@ export function DockerDeployment({
 }) {
   const { t } = useTranslation()
   const [mode, setMode] = useState<Mode>('cli')
-  const configuredTags = [
-    ...new Set(
-      tags
-        ?.split(',')
-        .map((tag) => tag.trim())
-        .filter(Boolean),
-    ),
-  ]
-  const versions = configuredTags.length ? configuredTags : ['v1', 'latest']
-  const [selectedTag, setSelectedTag] = useState(() =>
-    versions.includes('v1') ? 'v1' : versions[0],
-  )
-  const repository = image
-    .trim()
-    .split('@', 1)[0]
-    .replace(/:[^/:]+$/, '')
-  const imageReference = `${repository}:${selectedTag}`
+  const { data, loading, failed, refresh } = useImageVersions(component)
+  const versions = data?.versions ?? []
+  const [chosenTag, setChosenTag] = useState('')
+  const selectedTag =
+    versions.find(({ tag }) => tag === chosenTag)?.tag ?? versions[0]?.tag ?? ''
+  const imageReference = `${data?.repository}:${selectedTag}`
   const backend = new URL(
     import.meta.env.VITE_BACKEND_URL ||
       import.meta.env.VITE_API_BASE_URL ||
@@ -153,37 +144,64 @@ export function DockerDeployment({
           size="small"
           label={t('agents.deploy_version')}
           value={selectedTag}
-          onChange={(event) => setSelectedTag(event.target.value)}
-          sx={{ minWidth: 104, maxWidth: 200 }}
+          disabled={loading || !data}
+          onChange={(event) => setChosenTag(event.target.value)}
+          sx={{ minWidth: 104, maxWidth: 320 }}
         >
-          {versions.map((version) => (
-            <MenuItem key={version} value={version}>
-              {version}
+          {versions.map(({ tag, label }) => (
+            <MenuItem key={tag} value={tag}>
+              {label}
             </MenuItem>
           ))}
         </TextField>
-        <Box sx={{ ml: 'auto' }}>
-          <CopyButton
-            key={`${mode}:${selectedTag}`}
-            label={t('agents.wizard_copy_command')}
-            value={command}
-          />
-        </Box>
+        <Tooltip title={t('common.refresh')}>
+          <span>
+            <IconButton
+              aria-label={t('common.refresh')}
+              size="small"
+              disabled={loading}
+              onClick={refresh}
+            >
+              <Refresh fontSize="small" />
+            </IconButton>
+          </span>
+        </Tooltip>
+        {data && (
+          <Box sx={{ ml: 'auto' }}>
+            <CopyButton
+              key={`${mode}:${selectedTag}`}
+              label={t('agents.wizard_copy_command')}
+              value={command}
+            />
+          </Box>
+        )}
       </Stack>
-      <Box
-        component="pre"
-        sx={{
-          m: 0,
-          p: 1.5,
-          minWidth: 0,
-          overflowX: 'auto',
-          userSelect: 'all',
-          bgcolor: 'action.hover',
-          borderRadius: 1,
-        }}
-      >
-        {command}
-      </Box>
+      {failed && (
+        <Typography role="status" color="error" variant="body2">
+          {t('agents.deploy_versions_error')}
+        </Typography>
+      )}
+      {loading && !data && (
+        <Typography role="status" variant="body2">
+          {t('agents.deploy_versions_loading')}
+        </Typography>
+      )}
+      {data && (
+        <Box
+          component="pre"
+          sx={{
+            m: 0,
+            p: 1.5,
+            minWidth: 0,
+            overflowX: 'auto',
+            userSelect: 'all',
+            bgcolor: 'action.hover',
+            borderRadius: 1,
+          }}
+        >
+          {command}
+        </Box>
+      )}
       <Accordion variant="outlined" disableGutters>
         <AccordionSummary expandIcon={<ExpandMore />}>
           {t('agents.deploy_advanced')}

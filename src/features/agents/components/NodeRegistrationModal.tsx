@@ -27,8 +27,10 @@ import {
   voyagerAttribution,
   useBasemap,
 } from '../../map/basemap'
-import { FlyToPlace, PlaceSearch } from '../../map/components/PlaceSearch'
-import type { PlacePosition } from '../../map/hooks/useGeocode'
+import { FlyToPlace, PlaceSearch, type PlaceTarget } from '../../map/components/PlaceSearch'
+import { CurrentLocationControl } from '../../map/components/CurrentLocationControl'
+import type { Location } from '../../map/hooks/currentLocation'
+import { useCurrentLocation } from '../../map/hooks/useCurrentLocation'
 import type { NamedRoute } from '../types'
 
 type Position = [number, number]
@@ -101,7 +103,9 @@ export function NodeRegistrationModal({
   const initialPath = initialSegment?.path ?? []
   const [originalPolyline, setOriginalPolyline] = useState(initialPath)
   const [nodeName, setNodeName] = useState(initialSegment?.nodeName ?? '')
-  const [place, setPlace] = useState<PlacePosition | null>(null)
+  const [place, setPlace] = useState<PlaceTarget | null>(null)
+  const location = useCurrentLocation()
+  const [currentLocation, setCurrentLocation] = useState<Location | null>(null)
   const [range, setRange] = useState<[number, number]>([
     0,
     Math.max(0, initialPath.length - 1),
@@ -123,7 +127,7 @@ export function NodeRegistrationModal({
 
   useEffect(() => () => request.current?.abort(), [])
 
-  async function pickRoad({ lat, lng }: LatLng) {
+  async function pickRoad({ lat, lng }: Pick<LatLng, 'lat' | 'lng'>) {
     if (save.busy) return
 
     request.current?.abort()
@@ -253,7 +257,11 @@ export function NodeRegistrationModal({
                 polyline={originalPolyline}
                 onPick={(point) => void pickRoad(point)}
               />
-              <FlyToPlace position={place} />
+              <FlyToPlace
+                target={place}
+                currentPosition={currentLocation?.position ?? null}
+                accuracy={currentLocation?.accuracy}
+              />
               {validSegment && (
                 <Polyline
                   positions={trimmedPolyline}
@@ -263,11 +271,13 @@ export function NodeRegistrationModal({
             </MapContainer>
             <PlaceSearch
               disabled={save.busy}
-              onPlace={(position) => {
+              near={currentLocation?.position}
+              onPlace={(target) => {
+                location.cancel()
+                setPlace(target)
                 request.current?.abort()
                 setLoading(false)
                 setLookupError('')
-                setPlace(position)
               }}
               sx={{
                 position: 'absolute',
@@ -277,6 +287,21 @@ export function NodeRegistrationModal({
                 width: 'min(280px, calc(100% - 64px))',
               }}
             />
+            <Box sx={{ position: 'absolute', right: 12, bottom: 24, zIndex: 1000 }}>
+              <CurrentLocationControl
+                active={Boolean(place?.currentLocation)}
+                loading={location.busy}
+                disabled={save.busy}
+                error={location.error}
+                onDismissError={location.cancel}
+                onLocate={() => location.locate((found) => {
+                  setPlace({ position: found.position, currentLocation: true })
+                  setCurrentLocation(found)
+                  const [lat, lng] = found.position
+                  void pickRoad({ lat, lng })
+                })}
+              />
+            </Box>
             {loading && (
               <LinearProgress
                 aria-label={t('agents.builder_loading')}

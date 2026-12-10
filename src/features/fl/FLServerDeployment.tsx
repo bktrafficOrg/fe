@@ -15,11 +15,7 @@ export function FLServerDeployment({
 }) {
   return (
     <DockerDeployment
-      tags={import.meta.env.VITE_FL_SERVER_TAGS}
-      image={
-        import.meta.env.VITE_FL_SERVER_IMAGE ||
-        'ghcr.io/bktrafficorg/bktraffic-fl-server'
-      }
+      component="server"
       service="fl-server"
       container="bktraffic-fl-server"
       port="50051:50051"
