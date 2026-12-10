@@ -19,6 +19,8 @@ export default defineConfig(({ mode }) => {
         '/admin/fl-servers',
         '/map/config',
         '/map/search',
+        '/map/now',
+        '/map/forecast',
         '/api/map/suggest',
         '/api/locations',
         '^/auth/(?:providers|google(?:/callback)?|refresh|logout|password/[^/?]+)(?:[?]|$)',
