@@ -1,21 +1,18 @@
 import type { LocalTrainingMetrics } from './types'
 
 export function localTrainingStatistics(metrics?: LocalTrainingMetrics | null) {
-  if (!metrics) return { message: 'agents.no_local_training', values: [] }
-  if (metrics.status === 'skipped') {
-    return { message: 'agents.local_training_skipped', values: [] }
-  }
-
+  const completed = metrics?.status === 'completed' ? metrics : undefined
   return {
+    message: metrics?.status === 'skipped' ? 'agents.local_training_skipped' : undefined,
     values: [
-      { label: 'agents.train_loss', value: metrics.trainLoss },
-      ...(metrics.valLoss === undefined
+      { label: 'agents.train_loss', value: completed?.trainLoss },
+      ...(completed?.valLoss == null
         ? []
-        : [{ label: 'agents.val_loss', value: metrics.valLoss }]),
-      { label: 'agents.local_training_mae', value: metrics.mae },
-      { label: 'agents.local_training_rmse', value: metrics.rmse },
-      { label: 'agents.local_training_epochs_metric', value: metrics.epochs },
-      { label: 'agents.local_training_buckets', value: metrics.samplesCount },
+        : [{ label: 'agents.val_loss', value: completed.valLoss }]),
+      { label: 'agents.local_training_mae', value: completed?.mae, unit: 'km/h' as const },
+      { label: 'agents.local_training_rmse', value: completed?.rmse, unit: 'km/h' as const },
+      { label: 'agents.local_training_epochs_metric', value: completed?.epochs },
+      { label: 'agents.local_training_buckets', value: completed?.samplesCount },
     ],
   }
 }

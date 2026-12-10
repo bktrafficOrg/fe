@@ -831,6 +831,7 @@ export function AgentDetail({
             <AgentStatistics
               metrics={agent.data.latestFederatedTraining ?? agent.data.latestTrainingMetrics}
               localMetrics={agent.data.latestLocalTraining}
+              nodes={nodes}
             />
           </Stack>
         )}

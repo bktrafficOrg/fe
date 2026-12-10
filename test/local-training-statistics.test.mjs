@@ -22,11 +22,17 @@ test('shows completed regression metrics, including zero values and optional val
   assert.equal(values({ ...completed, valLoss: 0 })['agents.val_loss'], 0)
 })
 
-test('shows distinct skipped and empty states', () => {
-  assert.deepEqual(localTrainingStatistics(null), {
-    message: 'agents.no_local_training', values: [],
-  })
-  assert.deepEqual(localTrainingStatistics({ ...run, status: 'skipped', epochs: 0, samplesCount: 0 }), {
-    message: 'agents.local_training_skipped', values: [],
-  })
+test('keeps all five metric cards for empty and skipped runs', () => {
+  const empty = localTrainingStatistics(null)
+  const skipped = localTrainingStatistics({ ...run, status: 'skipped', epochs: 0, samplesCount: 0 })
+  assert.equal(skipped.message, 'agents.local_training_skipped')
+  assert.deepEqual(skipped.values, empty.values)
+  assert.deepEqual(empty.values.map(({ label }) => label), [
+    'agents.train_loss',
+    'agents.local_training_mae',
+    'agents.local_training_rmse',
+    'agents.local_training_epochs_metric',
+    'agents.local_training_buckets',
+  ])
+  assert.ok(empty.values.every(({ value }) => value === undefined))
 })
