@@ -491,6 +491,8 @@
   "billing.used_slots": "Đã sử dụng",
   "billing.available_slots": "Còn trống",
   "billing.purchase": "Mua thêm Agent",
+  "billing.creating_payment_link": "Đang tạo liên kết thanh toán…",
+  "billing.checkout_closed": "Đã đóng trang thanh toán. Bạn có thể thanh toán tiếp trong lịch sử đơn hàng.",
   "billing.checkout_unavailable": "Thanh toán trực tuyến hiện chưa khả dụng.",
   "billing.slot_count_one": "+{{count}} Agent",
   "billing.slot_count_other": "+{{count}} Agent",

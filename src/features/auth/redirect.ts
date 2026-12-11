@@ -22,7 +22,8 @@ export function billingSignInPath() {
   const checkout = new URLSearchParams()
   if (orderCode && /^\d+$/.test(orderCode)) {
     checkout.set('orderCode', orderCode)
-    if (params.get('cancel') === 'true') checkout.set('cancel', 'true')
+    if (params.get('cancel') === 'true' || params.get('status') === 'CANCELLED')
+      checkout.set('cancel', 'true')
   }
   const destination = agentQuotaPath + (checkout.size ? '?' + checkout : '')
   return '/auth/login?' + new URLSearchParams({ redirect: destination })

@@ -493,6 +493,8 @@
   "billing.used_slots": "Used slots",
   "billing.available_slots": "Available slots",
   "billing.purchase": "Buy Agent Slots",
+  "billing.creating_payment_link": "Creating payment link…",
+  "billing.checkout_closed": "Checkout closed. You can resume payment from Order History.",
   "billing.checkout_unavailable": "Online payment is currently unavailable.",
   "billing.slot_count_one": "+{{count}} Agent",
   "billing.slot_count_other": "+{{count}} Agents",

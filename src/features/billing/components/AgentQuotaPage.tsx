@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined'
 import DevicesOtherOutlined from '@mui/icons-material/DevicesOtherOutlined'
 import AddCircleOutlineOutlined from '@mui/icons-material/AddCircleOutlineOutlined'
@@ -50,7 +50,13 @@ export function AgentQuotaPage({
   )
   const { data } = quota
   const action = useAction()
-  const [notice, setNotice] = useState<QuotaOrder>()
+  const [notice, setNotice] = useState<{
+    order: QuotaOrder
+    checkoutClosed?: boolean
+  }>()
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const handledReturn = useRef<string>(undefined)
+  const busy = action.busy || isSubmitting
   const quantity = Number(rawQuantity)
   const validQuantity =
     /^\d+$/.test(rawQuantity) &&
@@ -88,31 +94,24 @@ export function AgentQuotaPage({
     intent: 'sync' | 'cancel',
   ) {
     setNotice(undefined)
-    setNotice(await requestOrder(orderCode, intent))
+    setNotice({ order: await requestOrder(orderCode, intent) })
     await reload()
   }
 
   const syncReturn = useEffectEvent(
     (orderCode: string, cancelled: boolean, signal: AbortSignal) => {
+      if (handledReturn.current === orderCode) return
+      handledReturn.current = orderCode
       void action.run(async () => {
         try {
-          let order = await requestOrder(orderCode, 'sync', signal)
-          for (
-            let retry = 0;
-            !cancelled && order.status === 'PENDING_PAYMENT' && retry < 3;
-            retry++
-          ) {
-            await new Promise((resolve) => window.setTimeout(resolve, 1_500))
-            if (signal.aborted) return
-            order = await requestOrder(orderCode, 'sync', signal)
-          }
+          const order = await requestOrder(orderCode, 'sync', signal)
           if (signal.aborted) return
-          setNotice(order)
-          if (cancelled || order.status !== 'PENDING_PAYMENT')
-            clearReturnParams()
+          setNotice({ order, checkoutClosed: cancelled })
           await reload()
         } catch (error) {
           if (!signal.aborted) throw error
+        } finally {
+          if (!signal.aborted) clearReturnParams()
         }
       })
     },
@@ -123,13 +122,10 @@ export function AgentQuotaPage({
     const orderCode = params.get('orderCode')
     if (!orderCode || !/^\d+$/.test(orderCode)) return
     const controller = new AbortController()
+    const cancelled =
+      params.get('cancel') === 'true' || params.get('status') === 'CANCELLED'
     const timer = window.setTimeout(
-      () =>
-        syncReturn(
-          orderCode,
-          params.get('cancel') === 'true',
-          controller.signal,
-        ),
+      () => syncReturn(orderCode, cancelled, controller.signal),
       0,
     )
     return () => {
@@ -139,6 +135,7 @@ export function AgentQuotaPage({
   }, [])
 
   const refreshRestoredPage = useEffectEvent(() => {
+    setIsSubmitting(false)
     void action.run(reload)
   })
 
@@ -151,8 +148,9 @@ export function AgentQuotaPage({
   }, [])
 
   function purchase() {
-    if (!validQuantity || !data?.checkoutEnabled) return
+    if (isSubmitting || !validQuantity || !data?.checkoutEnabled) return
     void action.run(async () => {
+      setIsSubmitting(true)
       setNotice(undefined)
       try {
         const { data: order } = await apiResponse<QuotaOrder>(
@@ -163,14 +161,14 @@ export function AgentQuotaPage({
             timeout: paymentTimeout,
           },
         )
-        if (order.checkoutUrl) openCheckout(order.checkoutUrl)
-        else {
-          setNotice(order)
-          onProfile(await api<Profile>('/users/me'))
-        }
-      } finally {
+        if (order.status !== 'PENDING_PAYMENT' || !order.checkoutUrl)
+          throw new Error(t('billing.the_payment_link_is_invalid'))
+        openCheckout(order.checkoutUrl)
+      } catch (error) {
+        setIsSubmitting(false)
         if (pages.length) setPages([])
         else quota.reload()
+        throw error
       }
     })
   }
@@ -182,12 +180,15 @@ export function AgentQuotaPage({
       </Typography>
       <ErrorNote error={action.error || quota.error} />
       {notice && (
-        <Alert severity={notice.status === 'PAID' ? 'success' : 'info'}>
+        <Alert severity={notice.order.status === 'PAID' ? 'success' : 'info'}>
           {t(
-            notice.status === 'PAID'
+            notice.order.status === 'PAID'
               ? 'billing.slots_added'
-              : `billing.order_${notice.status}`,
-            { count: notice.quantity },
+              : notice.checkoutClosed &&
+                  notice.order.status === 'PENDING_PAYMENT'
+                ? 'billing.checkout_closed'
+                : `billing.order_${notice.order.status}`,
+            { count: notice.order.quantity },
           )}
         </Alert>
       )}
@@ -238,9 +239,7 @@ export function AgentQuotaPage({
                 variant={quantity === count ? 'contained' : 'outlined'}
                 aria-pressed={quantity === count}
                 disabled={
-                  action.busy ||
-                  !data?.checkoutEnabled ||
-                  count > data.maxQuantity
+                  busy || !data?.checkoutEnabled || count > data.maxQuantity
                 }
                 onClick={() => setQuantity(String(count))}
               >
@@ -253,7 +252,7 @@ export function AgentQuotaPage({
             type="number"
             size="small"
             value={rawQuantity}
-            disabled={action.busy || !data?.checkoutEnabled}
+            disabled={busy || !data?.checkoutEnabled}
             error={!validQuantity}
             helperText={
               !validQuantity
@@ -288,9 +287,15 @@ export function AgentQuotaPage({
           <Button
             type="submit"
             variant="contained"
-            disabled={action.busy || !validQuantity || !data?.checkoutEnabled}
+            loading={isSubmitting}
+            loadingPosition="start"
+            disabled={busy || !validQuantity || !data?.checkoutEnabled}
           >
-            {t('billing.purchase')}
+            {t(
+              isSubmitting
+                ? 'billing.creating_payment_link'
+                : 'billing.purchase',
+            )}
           </Button>
         </Stack>
       </Paper>
@@ -300,7 +305,7 @@ export function AgentQuotaPage({
           <Button
             size="small"
             onClick={() => void action.run(reload)}
-            disabled={quota.loading || action.busy}
+            disabled={quota.loading || busy}
           >
             {t('common.refresh')}
           </Button>
@@ -344,7 +349,7 @@ export function AgentQuotaPage({
                           {order.checkoutUrl && (
                             <Button
                               size="small"
-                              disabled={action.busy}
+                              disabled={busy}
                               onClick={() =>
                                 void action.run(async () => {
                                   if (order.checkoutUrl)
@@ -357,7 +362,7 @@ export function AgentQuotaPage({
                           )}
                           <Button
                             size="small"
-                            disabled={action.busy}
+                            disabled={busy}
                             onClick={() =>
                               void action.run(() =>
                                 updateOrder(order.orderCode, 'sync'),
@@ -370,7 +375,7 @@ export function AgentQuotaPage({
                             title={t('billing.cancel_order_title')}
                             confirmLabel={t('billing.cancel_order')}
                             danger
-                            disabled={action.busy}
+                            disabled={busy}
                             onConfirm={() =>
                               action.run(() =>
                                 updateOrder(order.orderCode, 'cancel'),
@@ -400,14 +405,14 @@ export function AgentQuotaPage({
           <div className="panel-foot">
             <Button
               size="small"
-              disabled={!pages.length || quota.loading || action.busy}
+              disabled={!pages.length || quota.loading || busy}
               onClick={() => setPages((previous) => previous.slice(0, -1))}
             >
               {t('billing.previous_page')}
             </Button>
             <Button
               size="small"
-              disabled={!data?.nextCursor || quota.loading || action.busy}
+              disabled={!data?.nextCursor || quota.loading || busy}
               onClick={() => {
                 if (data?.nextCursor) setPages([...pages, data.nextCursor])
               }}
