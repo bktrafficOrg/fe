@@ -30,6 +30,8 @@ const aliases: Record<string, string> = {
   '/auth': '/auth/login',
   '/console/account': '/console/settings',
   '/console/subscriptions': '/console/billing',
+  '/billing/return': '/console/billing',
+  '/billing/cancel': '/console/billing',
   '/console/users': '/console/admin/users',
   '/console/requests': '/console/admin/users',
   '/console/admin/requests': '/console/admin/users',
