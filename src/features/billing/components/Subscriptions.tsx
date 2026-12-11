@@ -80,15 +80,26 @@ export function Subscriptions({
     return (
       <Confirm
         title={i18n.t('billing.cancel_this_subscription')}
-        confirmLabel={i18n.t('billing.cancel_plan')}
+        confirmLabel={i18n.t(
+          item.status === 'ACTIVE' ? 'billing.switch_to_free' : 'billing.cancel_plan',
+        )}
         danger
         disabled={action.busy}
         onConfirm={() =>
           action.run(async () => {
-            await api(
+            const result = await api<
+              Pick<CurrentSubscriptions, 'maxAgentsAllowed'> & {
+                active?: Subscription
+              }
+            >(
               `/users/me/subscriptions/${item.subscriptionId}`,
               'DELETE',
             )
+            current.replace({
+              maxAgentsAllowed: result.maxAgentsAllowed,
+              active: result.active ?? active ?? null,
+              pending: item.status === 'PENDING' ? null : pending ?? null,
+            })
             await reload()
           }, i18n.t('billing.subscription_cancelled'))
         }
@@ -159,13 +170,13 @@ export function Subscriptions({
             {current.loading && !current.data
               ? t('billing.loading')
               : t('billing.plan_quota', {
-                  plan: active?.plan ?? t('common.no_plan'),
+                  plan: active?.plan ?? '—',
                   count:
                     current.data?.maxAgentsAllowed ?? profile.maxAgentsAllowed,
                 })}
           </Typography>
         </Box>
-        {active && cancelPlan(active)}
+        {active?.plan === 'PLUS' && cancelPlan(active)}
       </Paper>
       {pending && (
         <section className="panel settings-card">

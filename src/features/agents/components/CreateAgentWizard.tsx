@@ -60,6 +60,7 @@ export default function CreateAgentWizard({
   )
   const persistedMode = savedMode ?? resume.data?.flMode ?? 'PUBLIC'
   const flMode = selectedMode ?? persistedMode
+  const publicQuotaReached = quotaFull && flMode === 'PUBLIC'
   const setupAvailable =
     !resumeId || (resume.data && needsAgentSetup(resume.data))
   const isDraft = !activated && (!resumeId || resume.data?.status === 'DRAFT')
@@ -84,7 +85,7 @@ export default function CreateAgentWizard({
       })
       return
     }
-    if (quotaFull || !name.trim()) return
+    if (publicQuotaReached || !name.trim()) return
     void action.run(async () => {
       try {
         const draft = await api<{ agentId: string }>('/agents', 'POST', {
@@ -403,7 +404,7 @@ export default function CreateAgentWizard({
                   disabled={
                     busy ||
                     (activeStep === 0
-                      ? !agentId && (quotaFull || !name.trim())
+                      ? !agentId && (publicQuotaReached || !name.trim())
                       : topology.loading ||
                         !!topology.error ||
                         !topology.data?.nodes.length)

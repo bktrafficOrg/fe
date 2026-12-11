@@ -56,6 +56,9 @@ export function useResource<T>(path: string | null, refreshMs?: number) {
     loading: Boolean(path) && previous?.version !== version,
     error: previous?.version === version ? previous.error : '',
     reload: () => setVersion((current) => current + 1),
+    replace: (data: T) => {
+      if (path) setState({ path, version, data, error: '' })
+    },
   }
 }
 

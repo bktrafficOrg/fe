@@ -7,7 +7,7 @@ export type Plan = {
 export type Subscription = {
   subscriptionId: string
   plan: PlanName
-  status: 'PENDING' | 'ACTIVE' | 'CANCELLED' | 'SUPERSEDED' | 'REJECTED'
+  status: 'PENDING' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED' | 'SUPERSEDED' | 'REJECTED'
   maxAgentsAllowed: number
   requestedAt?: string
   approvedAt?: string

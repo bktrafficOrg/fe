@@ -80,6 +80,7 @@ export type Agent = {
   description?: string
   status: AgentStatus
   flMode?: AgentFlMode
+  privateByPlanQuota?: boolean
   localTrainingEpochs?: number
   localTrainingCron?: string
   autoLocalTrainEnabled?: boolean

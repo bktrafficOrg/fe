@@ -118,7 +118,13 @@ export default function Console({
           <Suspense
             fallback={<p className="loading">{t('console.loading_page')}</p>}
           >
-            <Subscriptions profile={profile} onProfile={onProfile} />
+            <Subscriptions
+              profile={profile}
+              onProfile={(updated) => {
+                onProfile(updated)
+                stats.reload()
+              }}
+            />
           </Suspense>
         </main>
       </div>

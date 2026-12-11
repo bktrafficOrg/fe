@@ -150,14 +150,19 @@ export function Agents({
     {
       field: 'flMode',
       headerName: t('agents.fl_mode'),
-      width: 108,
+      width: 158,
       valueGetter: (_, row) => row.flMode ?? 'PUBLIC',
-      renderCell: ({ value }) => (
+      renderCell: ({ value, row }) => (
         <Chip
           size="small"
           variant="outlined"
-          color={value === 'PUBLIC' ? 'primary' : 'default'}
-          label={t(`agents.fl_mode_${value}`)}
+          color={
+            row.privateByPlanQuota ? 'warning' : value === 'PUBLIC' ? 'primary' : 'default'
+          }
+          label={t(
+            row.privateByPlanQuota ? 'agents.plan_local_only' : `agents.fl_mode_${value}`,
+          )}
+          title={row.privateByPlanQuota ? t('agents.private_by_plan_quota') : undefined}
         />
       ),
     },
@@ -558,6 +563,9 @@ export function AgentDetail({
           )}
         </div>
       </Box>
+      {agent.data?.privateByPlanQuota && (
+        <Alert severity="warning">{t('agents.private_by_plan_quota')}</Alert>
+      )}
       <Tabs
         value={tab}
         onChange={(_, value: number) => setTab(value)}
@@ -844,7 +852,7 @@ export function AgentDetail({
       >
         {agent.data && (
           <Stack spacing={2}>
-            <AgentConfiguration agent={agent.data} onChanged={agent.reload} />
+            <AgentConfiguration agent={agent.data} onChanged={reload} />
             {!readOnly && (
               <Paper component="section" variant="outlined" sx={{ p: 2 }}>
                 <Stack spacing={1.5}>

@@ -53,8 +53,7 @@ export function AgentPlanSummary({
           <Typography variant="body2" sx={{ fontWeight: 700 }}>
             {current.loading
               ? '…'
-              : (current.data?.active?.plan ??
-                (current.error ? '—' : t('common.no_plan')))}
+              : (current.data?.active?.plan ?? '—')}
           </Typography>
         </Box>
         <Box>
