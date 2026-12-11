@@ -26,6 +26,7 @@ import { useImageVersions, type ImageComponent } from '../hooks/useImageVersions
 import { CopyButton } from './CopyButton'
 
 type Mode = 'cli' | 'compose'
+const backendOrigin = 'https://api.bktraffic.online'
 const shell = (value: string) => "'" + value.replaceAll("'", "'\"'\"'") + "'"
 const yaml = (value: string) => JSON.stringify(value.replace(/\$/g, () => '$$'))
 
@@ -65,15 +66,16 @@ export function DockerDeployment({
   const backend = new URL(
     import.meta.env.VITE_BACKEND_URL ||
       import.meta.env.VITE_API_BASE_URL ||
-      window.location.origin,
-    window.location.origin,
+      backendOrigin,
+    backendOrigin,
   )
   const hostGateway =
     useHostGateway && ['localhost', '127.0.0.1'].includes(backend.hostname)
   if (hostGateway) backend.hostname = 'host.docker.internal'
   const baseUrl =
     backend.origin + backend.pathname.replace(/\/+$/, '').replace(/\/api$/, '')
-  const environment = { ...credentials, NESTJS_BASE_URL: baseUrl }
+  const backendVariable = component === 'agent' ? 'NESTJS_BASE_URL' : 'CONTROL_PLANE_URL'
+  const environment = { ...credentials, [backendVariable]: baseUrl }
   const command =
     mode === 'cli'
       ? [

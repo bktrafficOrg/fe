@@ -24,6 +24,10 @@ npm run preview
 
 Trong production, phục vụ `dist/` qua HTTPS và giữ cùng origin cho frontend và API. Reverse proxy chuyển `/users`, `/agents`, `/topology`, `/nodes`, `/payments` đến backend. Với `/auth`, chuyển `POST /auth/login` và các API Google, providers, refresh, logout, password đến backend. Phục vụ SPA cho `GET /auth/login`, `/auth/forgot-password`, `/auth/reset-password` và các trang `/console`. Cấu hình callback Google trên origin này. Nếu bật payOS, dùng `/console/billing` cho trang trở về.
 
+## Cài đặt Agent và FL Server
+
+Hướng dẫn trong Console tạo lệnh Docker CLI và Docker Compose trỏ đến `https://api.bktraffic.online`. Agent dùng `NESTJS_BASE_URL`, còn FL Server dùng `CONTROL_PLANE_URL`. Khi build Console cho môi trường riêng, đặt `VITE_BACKEND_URL` để dùng địa chỉ backend của môi trường đó trong lệnh cài đặt.
+
 ## Trang console
 
 - `/console` — tổng quan gói, quota, agent và node.
