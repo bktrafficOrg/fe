@@ -7,7 +7,14 @@ export type Plan = {
 export type Subscription = {
   subscriptionId: string
   plan: PlanName
-  status: 'PENDING' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED' | 'SUPERSEDED' | 'REJECTED'
+  status:
+    | 'PENDING'
+    | 'AWAITING_PAYMENT'
+    | 'ACTIVE'
+    | 'CANCELLED'
+    | 'EXPIRED'
+    | 'SUPERSEDED'
+    | 'REJECTED'
   maxAgentsAllowed: number
   requestedAt?: string
   approvedAt?: string
@@ -15,16 +22,8 @@ export type Subscription = {
   paymentClosedAt?: string
   paidAt?: string
 }
-export type SubscriptionRequest = {
-  subscriptionId: string
-  userId: string
-  email: string
-  plan: PlanName
-  requestedAt: string
-  approvedAt?: string
-  openCheckout?: boolean
-}
 export type Payment = {
+  orderCode: number
   status: Subscription['status']
   paymentStatus: string
   checkoutUrl?: string

@@ -31,18 +31,16 @@ const aliases: Record<string, string> = {
   '/console/account': '/console/settings',
   '/console/subscriptions': '/console/billing',
   '/console/users': '/console/admin/users',
+  '/console/requests': '/console/admin/users',
+  '/console/admin/requests': '/console/admin/users',
+  '/console/admin/approvals': '/console/admin/users',
+  '/console/admin/subscription-requests': '/console/admin/users',
   '/admin': '/console/admin/fl-servers',
   '/console/admin': '/console/admin/fl-servers',
   '/console/admin/dashboard': '/console/admin/fl-servers',
   '/console/admin/topology-stats': '/console/admin/agents',
 }
 
-const approvalsRoutes = new Set([
-  '/console/requests',
-  '/console/admin/requests',
-  '/console/admin/approvals',
-  '/console/admin/subscription-requests',
-])
 const adminHome = '/console/admin/fl-servers'
 
 function locationPath() {
@@ -54,16 +52,16 @@ function App() {
 
   const [rawPath, setPath] = useState(locationPath)
   const [profile, setProfile] = useState<Profile | null>(null)
-  const legacyApprovals = approvalsRoutes.has(rawPath)
   const consoleEntry = rawPath === '/console' || rawPath === '/console/overview'
   const path =
     consoleEntry && profile
       ? profile.role === 'ADMIN'
         ? adminHome
         : '/console/agents'
-      : legacyApprovals
-        ? '/console/admin/users'
-        : (aliases[rawPath] ?? rawPath)
+      : (aliases[rawPath] ?? rawPath)
+  const hasLegacyApprovalTab =
+    path === '/console/admin/users' &&
+    new URLSearchParams(window.location.search).get('tab') === 'approvals'
   const [checked, setChecked] = useState(false)
   const [error, setError] = useState('')
   const [toast, setToast] = useState(0)
@@ -113,9 +111,9 @@ function App() {
     let active = true
     queueMicrotask(() => {
       if (!active) return
-      if (rawPath !== path) {
+      if (rawPath !== path || hasLegacyApprovalTab) {
         const query = new URLSearchParams(window.location.search)
-        if (legacyApprovals) query.set('tab', 'approvals')
+        if (hasLegacyApprovalTab) query.delete('tab')
         navigate(query.size ? `${path}?${query}` : path, true)
       } else if (inConsole && checked && !profile) {
         navigate('/auth/login', true)
@@ -127,7 +125,7 @@ function App() {
     return () => {
       active = false
     }
-  }, [rawPath, path, legacyApprovals, inConsole, checked, profile, navigate])
+  }, [rawPath, path, hasLegacyApprovalTab, inConsole, checked, profile, navigate])
 
   useEffect(() => {
     if (!restoreSession) return

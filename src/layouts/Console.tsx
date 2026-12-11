@@ -83,6 +83,9 @@ export default function Console({
   const adminAgentId = /^\/console\/admin\/agents\/([^/]+)$/.exec(path)?.[1]
   const flServerId = /^\/console\/admin\/fl-servers\/([^/]+)$/.exec(path)?.[1]
   const stats = useResource<AgentStats>(admin ? null : '/agents/stats')
+  const publicQuota = stats.data?.maxAgentsAllowed ?? profile.maxAgentsAllowed
+  const publicQuotaFull =
+    stats.data !== undefined && stats.data.quotaUsed >= publicQuota
   const nav = admin ? adminNav : userNav
   const isBilling = path === '/console/billing'
 
@@ -244,11 +247,7 @@ export default function Console({
               <CreateAgentWizard
                 navigate={navigate}
                 onCreated={stats.reload}
-                quotaFull={Boolean(
-                  stats.data &&
-                  stats.data.quotaUsed >=
-                    (stats.data.maxAgentsAllowed ?? profile.maxAgentsAllowed),
-                )}
+                quotaFull={publicQuotaFull}
               />
             ) : agentId ? (
               <AgentDetail
@@ -256,6 +255,10 @@ export default function Console({
                 agentId={agentId}
                 navigate={navigate}
                 onChanged={stats.reload}
+                publicQuotaFull={publicQuotaFull}
+                onUpgrade={
+                  publicQuota <= 1 ? () => navigate('/console/billing') : undefined
+                }
               />
             ) : path === '/console/agents' ? (
               <Agents

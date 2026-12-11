@@ -1,4 +1,4 @@
-import i18n from '../../../locales/i18n'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Alert,
@@ -14,7 +14,7 @@ import {
   Typography,
 } from '@mui/material'
 import { formatDate, formatVnd } from '../../../utils/format'
-import { api } from '../../../services/http'
+import { api, apiResponse } from '../../../services/http'
 import type { Profile } from '../../auth/types'
 import type {
   CurrentSubscriptions,
@@ -42,35 +42,90 @@ export function Subscriptions({
     'before',
   )
   const action = useAction()
+  const checkoutLocked = useRef(false)
+  const [checkoutLoading, setCheckoutLoading] = useState(false)
   const current = useResource<CurrentSubscriptions>(
     '/users/me/subscriptions/current',
   )
   const { active, pending } = current.data ?? {}
-  const awaitingPayment =
-    pending?.plan === 'PLUS' &&
-    Boolean(pending.approvedAt) &&
-    !pending.paymentClosedAt
-  const openOrder = awaitingPayment && Boolean(pending?.paymentOrderCode)
+  const awaitingPayment = pending?.status === 'AWAITING_PAYMENT'
+  const openOrder = awaitingPayment && Boolean(pending.paymentOrderCode)
   const paymentRedirect = new URLSearchParams(window.location.search).has(
     'orderCode',
   )
 
+  useEffect(() => {
+    function unlockRestoredPage(event: PageTransitionEvent) {
+      if (event.persisted) {
+        checkoutLocked.current = false
+        setCheckoutLoading(false)
+      }
+    }
+
+    window.addEventListener('pageshow', unlockRestoredPage)
+    return () => window.removeEventListener('pageshow', unlockRestoredPage)
+  }, [])
+
   async function reload() {
     current.reload()
-    await history.reload()
-    onProfile(await api<Profile>('/users/me'))
+    await Promise.all([
+      history.reload(),
+      api<Profile>('/users/me').then(onProfile),
+    ])
   }
 
   async function checkout(item: Subscription) {
-    const payment = await api<Payment>(
-      `/users/me/subscriptions/${item.subscriptionId}/checkout`,
-      'POST',
-    )
-    if (payment.checkoutUrl) {
+    if (checkoutLocked.current) return
+    checkoutLocked.current = true
+    setCheckoutLoading(true)
+    let navigating = false
+
+    try {
+      const { data: payment } = await apiResponse<Payment>(
+        `/users/me/subscriptions/${item.subscriptionId}/checkout`,
+        {
+          method: 'POST',
+          headers: { 'Idempotency-Key': `checkout:${item.subscriptionId}` },
+        },
+      )
+      if (!payment.checkoutUrl) {
+        await reload()
+        return
+      }
       const url = new URL(payment.checkoutUrl)
       if (url.protocol !== 'https:' || url.hostname !== 'pay.payos.vn')
-        throw new Error(i18n.t('billing.the_payment_link_is_invalid'))
+        throw new Error(t('billing.the_payment_link_is_invalid'))
+
+      if (current.data?.pending?.subscriptionId === item.subscriptionId) {
+        current.replace({
+          ...current.data,
+          pending: { ...item, paymentOrderCode: payment.orderCode },
+        })
+      }
       window.location.assign(url.href)
+      navigating = true
+    } finally {
+      if (!navigating) {
+        checkoutLocked.current = false
+        setCheckoutLoading(false)
+      }
+    }
+  }
+
+  async function requestPlan(plan: Plan, snapshot: CurrentSubscriptions) {
+    const requested = await api<Subscription>('/users/me/subscriptions', 'POST', {
+      plan: plan.plan,
+    })
+    if (
+      requested.status === 'AWAITING_PAYMENT' ||
+      requested.status === 'PENDING'
+    ) {
+      current.replace({
+        ...snapshot,
+        pending: { ...requested, maxAgentsAllowed: plan.maxAgentsAllowed },
+      })
+      current.reload()
+      void history.reload()
     } else {
       await reload()
     }
@@ -79,12 +134,14 @@ export function Subscriptions({
   function cancelPlan(item: Subscription) {
     return (
       <Confirm
-        title={i18n.t('billing.cancel_this_subscription')}
-        confirmLabel={i18n.t(
-          item.status === 'ACTIVE' ? 'billing.switch_to_free' : 'billing.cancel_plan',
+        title={t('billing.cancel_this_subscription')}
+        confirmLabel={t(
+          item.status === 'ACTIVE'
+            ? 'billing.switch_to_free'
+            : 'billing.cancel_plan',
         )}
         danger
-        disabled={action.busy}
+        disabled={action.busy || checkoutLoading}
         onConfirm={() =>
           action.run(async () => {
             const result = await api<
@@ -95,18 +152,20 @@ export function Subscriptions({
               `/users/me/subscriptions/${item.subscriptionId}`,
               'DELETE',
             )
-            current.replace({
-              maxAgentsAllowed: result.maxAgentsAllowed,
-              active: result.active ?? active ?? null,
-              pending: item.status === 'PENDING' ? null : pending ?? null,
-            })
+            if (item.status !== 'ACTIVE' || result.active) {
+              current.replace({
+                maxAgentsAllowed: result.maxAgentsAllowed,
+                active: result.active ?? active ?? null,
+                pending: item.status === 'ACTIVE' ? pending ?? null : null,
+              })
+            }
             await reload()
-          }, i18n.t('billing.subscription_cancelled'))
+          }, t('billing.subscription_cancelled'))
         }
       >
         {item.status === 'ACTIVE'
-          ? i18n.t('billing.your_agent_quota_will_drop_to')
-          : i18n.t('billing.this_pending_request_will_be_cancelled')}
+          ? t('billing.your_agent_quota_will_drop_to')
+          : t('billing.this_pending_request_will_be_cancelled')}
       </Confirm>
     )
   }
@@ -128,7 +187,7 @@ export function Subscriptions({
           {t('billing.choose_a_plan_for_the_number')}
         </Typography>
       </Stack>
-      {paymentRedirect && (
+      {paymentRedirect && openOrder && (
         <Alert severity="info" className="notice">
           {t('billing.you_ve_returned_from_payos_select')}
         </Alert>
@@ -185,10 +244,10 @@ export function Subscriptions({
             <Badge
               status={pending.status}
               label={
-                awaitingPayment
-                  ? t('common.awaiting_payment')
-                  : pending.paymentClosedAt
-                    ? t('billing.checkout_closed')
+                pending.paymentClosedAt
+                  ? t('billing.checkout_closed')
+                  : awaitingPayment
+                    ? t('common.awaiting_payment')
                     : undefined
               }
             />
@@ -198,6 +257,7 @@ export function Subscriptions({
               <Button
                 size="small"
                 variant="contained"
+                loading={checkoutLoading}
                 disabled={action.busy}
                 onClick={() => void action.run(() => checkout(pending))}
               >
@@ -207,7 +267,7 @@ export function Subscriptions({
             {openOrder && (
               <Button
                 size="small"
-                disabled={action.busy}
+                disabled={action.busy || checkoutLoading}
                 onClick={() =>
                   void action.run(async () => {
                     await api(
@@ -221,7 +281,7 @@ export function Subscriptions({
                 {t('billing.sync_payment')}
               </Button>
             )}
-            {!openOrder && cancelPlan(pending)}
+            {cancelPlan(pending)}
           </div>
         </section>
       )}
@@ -253,7 +313,7 @@ export function Subscriptions({
                   })
                 : plan.plan === 'FREE'
                   ? t('billing.free')
-                  : t('billing.admin_approval')}
+                  : t('billing.checkout_unavailable')}
             </p>
             <ul className="plan-features">
               <li>
@@ -269,27 +329,32 @@ export function Subscriptions({
                   : t('billing.upgrade_from_the_free_plan')}
               </li>
             </ul>
-            {!(plan.plan === 'FREE' && active?.plan === 'FREE') && (
+            {!(plan.plan === 'FREE' && active) && (
               <Button
                 size="small"
                 variant={plan.plan === 'PLUS' ? 'contained' : 'outlined'}
                 disabled={
                   profile.role === 'ADMIN' ||
+                  (plan.plan === 'PLUS' && !plan.payment) ||
                   current.loading ||
                   !current.data ||
                   Boolean(pending) ||
                   active?.plan === plan.plan ||
                   action.busy ||
-                  history.loading
+                  checkoutLoading
                 }
-                onClick={() =>
-                  void action.run(async () => {
-                    await api('/users/me/subscriptions', 'POST', {
-                      plan: plan.plan,
-                    })
-                    await reload()
-                  }, t('billing.request_submitted_for_admin_review'))
-                }
+                onClick={() => {
+                  if (!current.data) return
+                  const snapshot = current.data
+                  void action.run(
+                    () => requestPlan(plan, snapshot),
+                    t(
+                      plan.plan === 'PLUS'
+                        ? 'billing.plus_ready_for_checkout'
+                        : 'billing.request_submitted_for_admin_review',
+                    ),
+                  )
+                }}
               >
                 {profile.role === 'ADMIN'
                   ? t('billing.available_to_users')
@@ -297,8 +362,8 @@ export function Subscriptions({
                     ? t('common.current_plan')
                     : pending?.plan === plan.plan
                       ? t('billing.request_submitted')
-                      : active
-                        ? t('billing.switch_to_this_plan')
+                      : plan.plan === 'PLUS'
+                        ? t('billing.upgrade_to_plus')
                         : t('billing.request_plan')}
               </Button>
             )}
@@ -328,11 +393,6 @@ export function Subscriptions({
               </TableHead>
               <TableBody>
                 {history.items.map((item) => {
-                  const awaitingPayment =
-                    item.status === 'PENDING' &&
-                    item.plan === 'PLUS' &&
-                    Boolean(item.approvedAt) &&
-                    !item.paymentClosedAt
                   return (
                     <TableRow key={item.subscriptionId}>
                       <TableCell>
@@ -343,12 +403,13 @@ export function Subscriptions({
                         <Badge
                           status={item.status}
                           label={
-                            awaitingPayment
-                              ? t('common.awaiting_payment')
-                              : item.paymentClosedAt &&
-                                  item.status === 'PENDING'
-                                ? t('billing.checkout_closed')
-                                : undefined
+                            item.status === 'AWAITING_PAYMENT'
+                              ? t(
+                                  item.paymentClosedAt
+                                    ? 'billing.checkout_closed'
+                                    : 'common.awaiting_payment',
+                                )
+                              : undefined
                           }
                         />
                       </TableCell>

@@ -150,21 +150,22 @@ export function Agents({
     {
       field: 'flMode',
       headerName: t('agents.fl_mode'),
-      width: 158,
+      width: 184,
       valueGetter: (_, row) => row.flMode ?? 'PUBLIC',
-      renderCell: ({ value, row }) => (
-        <Chip
-          size="small"
-          variant="outlined"
-          color={
-            row.privateByPlanQuota ? 'warning' : value === 'PUBLIC' ? 'primary' : 'default'
-          }
-          label={t(
-            row.privateByPlanQuota ? 'agents.plan_local_only' : `agents.fl_mode_${value}`,
-          )}
-          title={row.privateByPlanQuota ? t('agents.private_by_plan_quota') : undefined}
-        />
-      ),
+      renderCell: ({ value, row }) => {
+        const isPrivate = value === 'PRIVATE'
+        const restricted = isPrivate && row.privateByPlanQuota
+
+        return (
+          <Chip
+            size="small"
+            variant="outlined"
+            color={restricted ? 'warning' : isPrivate ? 'default' : 'primary'}
+            label={t(isPrivate ? 'agents.fl_mode_PRIVATE' : 'agents.fl_mode_PUBLIC')}
+            title={restricted ? t('agents.private_by_plan_quota') : undefined}
+          />
+        )
+      },
     },
     {
       field: 'status',
@@ -463,11 +464,15 @@ export function AgentDetail({
   navigate,
   onChanged,
   readOnly = false,
+  publicQuotaFull = false,
+  onUpgrade,
 }: {
   agentId: string
   navigate: (path: string) => void
   onChanged: () => void
   readOnly?: boolean
+  publicQuotaFull?: boolean
+  onUpgrade?: () => void
 }) {
   const { t } = useTranslation()
 
@@ -516,6 +521,7 @@ export function AgentDetail({
   const healthByNode = new Map(
     agent.data?.health?.nodes?.map((node) => [node.nodeId, node]),
   )
+  const privateMode = agent.data?.flMode === 'PRIVATE'
   const status = agent.data?.status
   const signalStatus = agent.data?.signalStatus
   const enabled = status === 'ONLINE' || status === 'OFFLINE'
@@ -553,6 +559,14 @@ export function AgentDetail({
           {agent.data?.description && <p>{agent.data.description}</p>}
         </div>
         <div className="action-row compact">
+          {privateMode && (
+            <Chip
+              size="small"
+              variant="outlined"
+              color={agent.data?.privateByPlanQuota ? 'warning' : 'default'}
+              label={t('agents.fl_mode_PRIVATE')}
+            />
+          )}
           {status && <Badge status={status} />}
           {signalStatus && <Badge status={signalStatus} />}
           {agent.data && (
@@ -563,7 +577,7 @@ export function AgentDetail({
           )}
         </div>
       </Box>
-      {agent.data?.privateByPlanQuota && (
+      {privateMode && agent.data?.privateByPlanQuota && (
         <Alert severity="warning">{t('agents.private_by_plan_quota')}</Alert>
       )}
       <Tabs
@@ -852,7 +866,12 @@ export function AgentDetail({
       >
         {agent.data && (
           <Stack spacing={2}>
-            <AgentConfiguration agent={agent.data} onChanged={reload} />
+            <AgentConfiguration
+              agent={agent.data}
+              onChanged={reload}
+              publicQuotaFull={publicQuotaFull}
+              onUpgrade={onUpgrade}
+            />
             {!readOnly && (
               <Paper component="section" variant="outlined" sx={{ p: 2 }}>
                 <Stack spacing={1.5}>
