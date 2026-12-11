@@ -451,7 +451,6 @@ pre,
   margin-bottom: 16px;
 }
 .stats,
-.plan-grid,
 .settings-grid {
   display: grid;
   gap: 14px;
@@ -461,8 +460,7 @@ pre,
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .stat,
-.panel,
-.plan-card {
+.panel {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -506,8 +504,7 @@ pre,
   gap: 12px;
 }
 .panel-heading h2,
-.settings-card h2,
-.plan-title h2 {
+.settings-card h2 {
   letter-spacing: -0.026em;
   font-size: 1.25rem;
 }
@@ -572,18 +569,19 @@ td .MuiButton-root {
   white-space: nowrap;
 }
 .status-online,
-.status-active {
+.status-active,
+.status-paid {
   color: #25503b;
   background: #dfefe1;
 }
-.status-pending,
+.status-pending_payment,
 .status-paused {
   color: #794617;
   background: #f6ebcc;
 }
 .status-suspended,
 .status-revoked,
-.status-rejected {
+.status-cancelled {
   color: #7d382c;
   background: #f2e2dc;
 }
@@ -703,36 +701,8 @@ td .MuiButton-root {
 .node-checklist input {
   accent-color: var(--accent);
 }
-.plan-grid,
 .settings-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.plan-card {
-  display: grid;
-  gap: 10px;
-  justify-items: start;
-  padding: 22px;
-}
-.plan-title {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-}
-.plan-number {
-  font-size: 2rem;
-  letter-spacing: -0.05em;
-}
-.plan-number span {
-  font-size: 1rem;
-  font-weight: 500;
-  letter-spacing: 0;
-}
-.plan-card p {
-  color: var(--muted);
-}
-.plus-card {
-  background: #f8ebde;
-  border-color: #e8c9ad;
 }
 .settings-card {
   padding: 20px;
@@ -922,7 +892,6 @@ td .MuiButton-root {
     font-size: 0.79rem;
     min-height: 2.13em;
   }
-  .plan-grid,
   .settings-grid {
     grid-template-columns: 1fr;
     gap: 10px;
@@ -998,12 +967,6 @@ td .MuiButton-root {
 .billing-body {
   width: min(100%, 1060px);
 }
-.plan-features {
-  padding-inline-start: 1.2em;
-  line-height: 1.7;
-  margin: 4px 0;
-  color: var(--muted);
-}
 [data-theme='dark'] {
   --paper: #191b18;
   --ink: #f5eee4;
@@ -1034,7 +997,6 @@ td .MuiButton-root {
 }
 [data-theme='dark'] .system-strip,
 [data-theme='dark'] th,
-[data-theme='dark'] .plus-card,
 [data-theme='dark'] .node-expanded {
   background: #292c24;
   color: var(--ink);

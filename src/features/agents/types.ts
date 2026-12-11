@@ -80,7 +80,6 @@ export type Agent = {
   description?: string
   status: AgentStatus
   flMode?: AgentFlMode
-  privateByPlanQuota?: boolean
   localTrainingEpochs?: number
   localTrainingCron?: string
   autoLocalTrainEnabled?: boolean
@@ -116,7 +115,7 @@ export type AgentTopology = {
 }
 export type AgentCredentials = { agentId: string; apiKey: string }
 export type AgentStats = {
-  maxAgentsAllowed: number | null
+  agentQuota: number | null
   totalAgents: number
   enabledAgents: number
   quotaUsed: number

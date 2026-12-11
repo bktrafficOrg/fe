@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { agentQuotaPath } from '../../billing/route'
 import { useEffect, useState } from 'react'
 import {
   Alert,
@@ -70,7 +71,7 @@ import { flPollMs, flStatusPath, type FLStatus } from '../../fl/flApi'
 import { submitForm, useAction } from '../../../utils/forms'
 import { AgentQuickActions } from './AgentQuickActions'
 import { AgentStatistics } from './AgentStatistics'
-import { AgentPlanSummary } from './AgentPlanSummary'
+import { AgentQuotaSummary } from './AgentQuotaSummary'
 import { AgentConfiguration } from './AgentConfiguration'
 import { NodeRegistrationModal } from './NodeRegistrationModal'
 import { NodeJsonDialog } from './NodeJsonDialog'
@@ -95,7 +96,7 @@ export function Agents({
 }) {
   const { t } = useTranslation()
   const admin = profile.role === 'ADMIN'
-  const quota = stats?.maxAgentsAllowed ?? profile.maxAgentsAllowed
+  const quota = stats?.agentQuota ?? profile.agentQuota
   const list = useList<Agent>('/agents', 'agents', 'after', flPollMs)
   const flStatus = useResource<FLStatus>(flStatusPath, flPollMs)
   const [search, setSearch] = useState('')
@@ -152,17 +153,15 @@ export function Agents({
       headerName: t('agents.fl_mode'),
       width: 184,
       valueGetter: (_, row) => row.flMode ?? 'PUBLIC',
-      renderCell: ({ value, row }) => {
+      renderCell: ({ value }) => {
         const isPrivate = value === 'PRIVATE'
-        const restricted = isPrivate && row.privateByPlanQuota
 
         return (
           <Chip
             size="small"
             variant="outlined"
-            color={restricted ? 'warning' : isPrivate ? 'default' : 'primary'}
+            color={isPrivate ? 'default' : 'primary'}
             label={t(isPrivate ? 'agents.fl_mode_PRIVATE' : 'agents.fl_mode_PUBLIC')}
-            title={restricted ? t('agents.private_by_plan_quota') : undefined}
           />
         )
       },
@@ -244,19 +243,14 @@ export function Agents({
         {t(admin ? 'console.edge_agents' : 'agents.my_agents')}
       </Typography>
       {!admin && (
-        <AgentPlanSummary
+        <AgentQuotaSummary
           quota={quota}
           used={stats?.quotaUsed}
           managedNodes={stats?.managedNodes}
-          onManagePlan={() => navigate('/console/billing')}
+          onTopUp={() => navigate(agentQuotaPath)}
         />
       )}
       <ErrorNote error={list.error} />
-      {!admin && quota === 0 && (
-        <Alert severity="info">
-          {t('agents.choose_a_plan_to_get_an')}
-        </Alert>
-      )}
       <Paper
         component="section"
         variant="outlined"
@@ -464,15 +458,11 @@ export function AgentDetail({
   navigate,
   onChanged,
   readOnly = false,
-  publicQuotaFull = false,
-  onUpgrade,
 }: {
   agentId: string
   navigate: (path: string) => void
   onChanged: () => void
   readOnly?: boolean
-  publicQuotaFull?: boolean
-  onUpgrade?: () => void
 }) {
   const { t } = useTranslation()
 
@@ -563,7 +553,6 @@ export function AgentDetail({
             <Chip
               size="small"
               variant="outlined"
-              color={agent.data?.privateByPlanQuota ? 'warning' : 'default'}
               label={t('agents.fl_mode_PRIVATE')}
             />
           )}
@@ -577,9 +566,6 @@ export function AgentDetail({
           )}
         </div>
       </Box>
-      {privateMode && agent.data?.privateByPlanQuota && (
-        <Alert severity="warning">{t('agents.private_by_plan_quota')}</Alert>
-      )}
       <Tabs
         value={tab}
         onChange={(_, value: number) => setTab(value)}
@@ -869,8 +855,6 @@ export function AgentDetail({
             <AgentConfiguration
               agent={agent.data}
               onChanged={reload}
-              publicQuotaFull={publicQuotaFull}
-              onUpgrade={onUpgrade}
             />
             {!readOnly && (
               <Paper component="section" variant="outlined" sx={{ p: 2 }}>

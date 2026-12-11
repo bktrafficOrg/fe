@@ -10,10 +10,12 @@ import type {
 export type Page = { nextCursor: string | null }
 export class ApiError extends Error {
   status: number
+  readonly details?: Record<string, unknown>
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, details?: Record<string, unknown>) {
     super(message)
     this.status = status
+    this.details = details
   }
 }
 
@@ -90,13 +92,14 @@ async function jsonResponse<T>(
       )
     return { data, headers }
   } catch (error) {
-    if (!axios.isAxiosError<{ message?: unknown }>(error)) throw error
+    if (!axios.isAxiosError<Record<string, unknown>>(error)) throw error
     const status = error.response?.status ?? 0
     if (status === 429 || status === 503) {
       window.dispatchEvent(new Event('bktraffic:overloaded'))
       throw new ApiError(status, overloadMessage())
     }
-    const message = error.response?.data?.message
+    const details = error.response?.data
+    const message = details?.message
     const detail = Array.isArray(message)
       ? message
           .filter((entry): entry is string => typeof entry === 'string')
@@ -106,10 +109,12 @@ async function jsonResponse<T>(
         : ''
     throw new ApiError(
       status,
-      detail ||
+      (details?.code === 'PENDING_QUOTA_ORDERS' && i18n.t('billing.resolve_pending_orders')) ||
+        detail ||
         (status
           ? i18n.t('http.the_server_returned_http', { value1: status })
           : i18n.t('http.couldn_t_connect_to_the_bktraffic')),
+      details,
     )
   }
 }

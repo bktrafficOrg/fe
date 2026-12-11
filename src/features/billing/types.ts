@@ -1,36 +1,21 @@
-export type PlanName = 'FREE' | 'PLUS'
-export type Plan = {
-  plan: PlanName
-  maxAgentsAllowed: number
-  payment: { provider: string; amount: number; currency: string } | null
-}
-export type Subscription = {
-  subscriptionId: string
-  plan: PlanName
-  status:
-    | 'PENDING'
-    | 'AWAITING_PAYMENT'
-    | 'ACTIVE'
-    | 'CANCELLED'
-    | 'EXPIRED'
-    | 'SUPERSEDED'
-    | 'REJECTED'
-  maxAgentsAllowed: number
-  requestedAt?: string
-  approvedAt?: string
-  paymentOrderCode?: number
-  paymentClosedAt?: string
-  paidAt?: string
-}
-export type Payment = {
+export type QuotaOrder = {
+  orderId: string
   orderCode: number
-  status: Subscription['status']
-  paymentStatus: string
-  checkoutUrl?: string
+  quantity: number
+  unitPrice: number
+  totalAmount: number
+  status: 'PENDING_PAYMENT' | 'PAID' | 'CANCELLED' | 'EXPIRED'
+  checkoutUrl: string | null
+  createdAt: string
 }
 
-export type CurrentSubscriptions = {
-  maxAgentsAllowed: number
-  active: Subscription | null
-  pending: Subscription | null
+export type Quota = {
+  agentQuota: number
+  usedAgents: number
+  availableSlots: number
+  ordersHistory: QuotaOrder[]
+  nextCursor: string | null
+  unitPrice: number
+  maxQuantity: number
+  checkoutEnabled: boolean
 }

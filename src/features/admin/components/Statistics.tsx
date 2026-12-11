@@ -1,13 +1,13 @@
 import { useTranslation } from 'react-i18next'
-import { Box, LinearProgress, Paper, Stack, Typography } from '@mui/material'
+import { Box, LinearProgress, Stack } from '@mui/material'
 import PeopleOutline from '@mui/icons-material/PeopleAltOutlined'
 import LayersOutlined from '@mui/icons-material/LayersOutlined'
-import WorkspacePremiumOutlined from '@mui/icons-material/WorkspacePremiumOutlined'
+import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined'
 import { ConsoleStat } from '../../../components/ConsoleStat'
 import { ErrorNote } from '../../../components/ui'
 import { useResource } from '../../../hooks/useApi'
 
-type UserStats = { totalUsers: number; freeUsers: number; plusUsers: number }
+type UserStats = { totalUsers: number; activeUsers: number; totalAgentQuota: number }
 
 export function UserStatistics() {
   const { t, i18n } = useTranslation()
@@ -20,14 +20,14 @@ export function UserStatistics() {
       value: data?.totalUsers,
     },
     {
-      label: t('admin.free_users'),
+      label: t('admin.active_users'),
       icon: <LayersOutlined />,
-      value: data?.freeUsers,
+      value: data?.activeUsers,
     },
     {
-      label: t('admin.plus_users'),
-      icon: <WorkspacePremiumOutlined />,
-      value: data?.plusUsers,
+      label: t('admin.total_agent_quota'),
+      icon: <Inventory2Outlined />,
+      value: data?.totalAgentQuota,
     },
   ]
   return (
@@ -50,55 +50,6 @@ export function UserStatistics() {
           />
         ))}
       </Box>
-      {data && (
-        <Paper
-          component="section"
-          variant="outlined"
-          sx={{ p: 1.5, boxShadow: 1, borderRadius: 2 }}
-        >
-          <Typography variant="subtitle2" component="h2" sx={{ mb: 1 }}>
-            {t('admin.subscription_breakdown')}
-          </Typography>
-          <Stack spacing={0.75}>
-            {(
-              [
-                { label: 'FREE', count: data.freeUsers, color: 'success' },
-                { label: 'PLUS', count: data.plusUsers, color: 'primary' },
-                {
-                  label: t('admin.other_users'),
-                  count: Math.max(
-                    0,
-                    data.totalUsers - data.freeUsers - data.plusUsers,
-                  ),
-                  color: 'inherit',
-                },
-              ] as const
-            ).map(({ label, count, color }) => (
-              <Box
-                key={label}
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: 'minmax(68px, 112px) minmax(0, 1fr) 4ch',
-                  alignItems: 'center',
-                  gap: 1,
-                }}
-              >
-                <Typography variant="caption">{label}</Typography>
-                <LinearProgress
-                  aria-label={label}
-                  variant="determinate"
-                  value={data.totalUsers ? (count / data.totalUsers) * 100 : 0}
-                  color={color}
-                  sx={{ height: 6, borderRadius: 1 }}
-                />
-                <Typography variant="caption" align="right">
-                  {format.format(count)}
-                </Typography>
-              </Box>
-            ))}
-          </Stack>
-        </Paper>
-      )}
     </Stack>
   )
 }

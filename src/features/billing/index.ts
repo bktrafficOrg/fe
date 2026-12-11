@@ -1,1 +1,1 @@
-export { Subscriptions } from './components/Subscriptions'
+export { AgentQuotaPage } from './components/AgentQuotaPage'

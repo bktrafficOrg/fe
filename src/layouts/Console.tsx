@@ -7,6 +7,7 @@ import TerminalOutlined from '@mui/icons-material/TerminalOutlined'
 import HubOutlined from '@mui/icons-material/HubOutlined'
 import { Button } from '@mui/material'
 import type { Profile } from '../features/auth/types'
+import { agentQuotaPath } from '../features/billing/route'
 import type { AgentStats } from '../features/agents/types'
 import { useResource } from '../hooks/useApi'
 import { ConsoleHeader } from './ConsoleHeader'
@@ -23,9 +24,9 @@ const AgentDetail = lazy(() =>
     default: module.AgentDetail,
   })),
 )
-const Subscriptions = lazy(() =>
+const AgentQuotaPage = lazy(() =>
   import('../features/billing').then((module) => ({
-    default: module.Subscriptions,
+    default: module.AgentQuotaPage,
   })),
 )
 const Account = lazy(() =>
@@ -83,17 +84,15 @@ export default function Console({
   const adminAgentId = /^\/console\/admin\/agents\/([^/]+)$/.exec(path)?.[1]
   const flServerId = /^\/console\/admin\/fl-servers\/([^/]+)$/.exec(path)?.[1]
   const stats = useResource<AgentStats>(admin ? null : '/agents/stats')
-  const publicQuota = stats.data?.maxAgentsAllowed ?? profile.maxAgentsAllowed
-  const publicQuotaFull =
-    stats.data !== undefined && stats.data.quotaUsed >= publicQuota
+  const agentQuota = stats.data?.agentQuota ?? profile.agentQuota
   const nav = admin ? adminNav : userNav
-  const isBilling = path === '/console/billing'
+  const isBilling = path === agentQuotaPath
 
   const header = (
     <ConsoleHeader
       name={profile.displayName || profile.email}
-      onUpgradePlan={
-        !admin && !isBilling ? () => navigate('/console/billing') : undefined
+      onTopUp={
+        !admin && !isBilling ? () => navigate(agentQuotaPath) : undefined
       }
       onSettings={() => navigate('/console/settings')}
       onBackToMap={() => navigate('/')}
@@ -121,8 +120,7 @@ export default function Console({
           <Suspense
             fallback={<p className="loading">{t('console.loading_page')}</p>}
           >
-            <Subscriptions
-              profile={profile}
+            <AgentQuotaPage
               onProfile={(updated) => {
                 onProfile(updated)
                 stats.reload()
@@ -234,7 +232,7 @@ export default function Console({
                 />
               ) : path === '/console/agents' ||
                 agentId ||
-                path === '/console/billing' ? (
+                isBilling ? (
                 <ErrorNote error={t('console.this_page_is_for_users_who')} />
               ) : (
                 <ErrorNote error={t('console.page_not_found')} />
@@ -247,7 +245,8 @@ export default function Console({
               <CreateAgentWizard
                 navigate={navigate}
                 onCreated={stats.reload}
-                quotaFull={publicQuotaFull}
+                quota={agentQuota}
+                usedAgents={stats.data?.quotaUsed}
               />
             ) : agentId ? (
               <AgentDetail
@@ -255,10 +254,6 @@ export default function Console({
                 agentId={agentId}
                 navigate={navigate}
                 onChanged={stats.reload}
-                publicQuotaFull={publicQuotaFull}
-                onUpgrade={
-                  publicQuota <= 1 ? () => navigate('/console/billing') : undefined
-                }
               />
             ) : path === '/console/agents' ? (
               <Agents

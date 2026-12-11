@@ -64,11 +64,8 @@ export function Badge({ status, label }: { status: string; label?: string }) {
     PAUSED: t('ui.pause'),
     REVOKED: t('ui.revoked'),
     ACTIVE: t('ui.active'),
-    PENDING: t('ui.pending_review'),
     CANCELLED: t('ui.cancelled'),
     EXPIRED: t('ui.expired'),
-    SUPERSEDED: t('ui.replaced'),
-    REJECTED: t('ui.rejected'),
     SUSPENDED: t('ui.suspended'),
   }
 

@@ -22,7 +22,7 @@ npm run build
 npm run preview
 ```
 
-Trong production, phục vụ `dist/` qua HTTPS và giữ cùng origin cho frontend và API. Reverse proxy chuyển `/users`, `/agents`, `/topology`, `/nodes`, `/payments` đến backend. Với `/auth`, chuyển `POST /auth/login` và các API Google, providers, refresh, logout, password đến backend. Phục vụ SPA cho `GET /auth/login`, `/auth/forgot-password`, `/auth/reset-password` và các trang `/console`. Cấu hình callback Google trên origin này. Nếu bật payOS, dùng `/console/billing` cho trang trở về.
+Trong production, phục vụ `dist/` qua HTTPS và giữ cùng origin cho frontend và API. Reverse proxy chuyển `/users`, `/agents`, `/topology`, `/nodes`, `/billing/quota`, `/billing/orders`, `/billing/webhook` đến backend. Với `/auth`, chuyển `POST /auth/login` và các API Google, providers, refresh, logout, password đến backend. Phục vụ SPA cho `GET /auth/login`, `/auth/forgot-password`, `/auth/reset-password` và các trang `/console`. Cấu hình callback Google trên origin này. Nếu bật payOS, dùng `/console/billing` cho trang trở về.
 
 ## Cài đặt Agent và FL Server
 
@@ -30,18 +30,18 @@ Hướng dẫn trong Console tạo lệnh Docker CLI và Docker Compose trỏ đ
 
 ## Trang console
 
-- `/console` — tổng quan gói, quota, agent và node.
+- `/console` — tổng quan hạn mức, Agent và node.
 - `/console/agents` và `/console/agents/:id` — thiết bị, quyền truy cập, sơ đồ và bảng node.
-- `/console/billing` — gói hiện tại, đăng ký, checkout và lịch sử.
+- `/console/billing` — hạn mức Agent, mua thêm suất qua payOS và lịch sử đơn hàng.
 - `/console/settings` — hồ sơ, mật khẩu và xóa tài khoản.
 - `/admin` — vào Console và mở Máy chủ FL cho quản trị viên.
-- `/console/admin/users` — danh sách tài khoản, thống kê và tab phê duyệt gói. Liên kết phê duyệt cũ mở trực tiếp tab này.
+- `/console/admin/users` — danh sách tài khoản, hạn mức Agent và thống kê.
 - `/console/admin/agents` — danh sách Edge Agent toàn hệ thống, biểu đồ trạng thái và chi tiết node theo agent.
 - `/console/admin/fl-servers` và `/console/admin/fl-servers/:id` — danh sách, cấu hình và lịch sử FL Server. Giao diện gọi `/admin/fl-servers` qua proxy cùng origin. Danh sách và Overview làm mới mỗi 12 giây, dùng ngưỡng heartbeat 3 phút để hiển thị trạng thái kết nối.
 
 ## Quyền trong console
 
-- Người dùng quản lý gói, tài khoản, các agent của mình, đăng ký tuyến bằng khóa thiết bị, và gỡ node.
+- Người dùng quản lý hạn mức, tài khoản, các agent của mình, đăng ký tuyến bằng khóa thiết bị, và gỡ node.
 - Console admin quản lý tài khoản và duyệt hoặc từ chối yêu cầu đăng ký. Trang agent và node dành cho chủ sở hữu.
 - Khóa API chỉ xuất hiện lúc cấp hoặc đổi. JWT nằm trong bộ nhớ của trang và được làm mới bằng cookie HttpOnly của backend.
 

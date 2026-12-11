@@ -15,6 +15,7 @@ import {
   useTheme,
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
+import { agentQuotaPath } from '../../billing/route'
 import { useResource } from '../../../hooks/useApi'
 import { api, ApiError } from '../../../services/http'
 import { useAction } from '../../../utils/forms'
@@ -29,11 +30,13 @@ const actionSx = { borderRadius: 1 } as const
 
 export default function CreateAgentWizard({
   navigate,
-  quotaFull,
+  quota,
+  usedAgents,
   onCreated,
 }: {
   navigate: (path: string) => void
-  quotaFull: boolean
+  quota: number
+  usedAgents?: number
   onCreated: () => void
 }) {
   const { t } = useTranslation()
@@ -60,7 +63,9 @@ export default function CreateAgentWizard({
   )
   const persistedMode = savedMode ?? resume.data?.flMode ?? 'PUBLIC'
   const flMode = selectedMode ?? persistedMode
-  const publicQuotaReached = quotaFull && flMode === 'PUBLIC'
+  const [quotaError, setQuotaError] = useState<{ used: number; quota: number }>()
+  const quotaUsage = quotaError ??
+    (usedAgents !== undefined && usedAgents >= quota ? { used: usedAgents, quota } : undefined)
   const setupAvailable =
     !resumeId || (resume.data && needsAgentSetup(resume.data))
   const isDraft = !activated && (!resumeId || resume.data?.status === 'DRAFT')
@@ -85,7 +90,7 @@ export default function CreateAgentWizard({
       })
       return
     }
-    if (publicQuotaReached || !name.trim()) return
+    if (Boolean(quotaUsage) || !name.trim()) return
     void action.run(async () => {
       try {
         const draft = await api<{ agentId: string }>('/agents', 'POST', {
@@ -98,6 +103,14 @@ export default function CreateAgentWizard({
         setActiveStep(1)
         onCreated()
       } catch (error) {
+        if (error instanceof ApiError && error.details?.code === 'AGENT_QUOTA_EXCEEDED') {
+          const { usedAgents, agentQuota } = error.details
+          if (typeof usedAgents === 'number' && typeof agentQuota === 'number') {
+            setQuotaError({ used: usedAgents, quota: agentQuota })
+            onCreated()
+            return
+          }
+        }
         if (error instanceof ApiError && error.status === 409) {
           throw new Error(t('agents.wizard_duplicate_name'))
         }
@@ -223,7 +236,7 @@ export default function CreateAgentWizard({
           </Step>
         ))}
       </Stepper>
-      {quotaFull && !agentId && (
+      {quotaUsage && !agentId && (
         <Alert
           severity="warning"
           action={
@@ -231,13 +244,13 @@ export default function CreateAgentWizard({
               size="small"
               color="inherit"
               disabled={busy}
-              onClick={() => navigate('/console/billing')}
+              onClick={() => navigate(agentQuotaPath)}
             >
-              {t('agents.view_plans')}
+              {t('billing.purchase')}
             </Button>
           }
         >
-          {t('agents.wizard_quota_full')}
+          {t('agents.wizard_quota_full', quotaUsage)}
         </Alert>
       )}
       {resumeId && !setupAvailable && (
@@ -404,7 +417,7 @@ export default function CreateAgentWizard({
                   disabled={
                     busy ||
                     (activeStep === 0
-                      ? !agentId && (publicQuotaReached || !name.trim())
+                      ? !agentId && (Boolean(quotaUsage) || !name.trim())
                       : topology.loading ||
                         !!topology.error ||
                         !topology.data?.nodes.length)

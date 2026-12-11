@@ -1,4 +1,4 @@
-import WorkspacePremiumOutlined from '@mui/icons-material/WorkspacePremiumOutlined'
+import AddCircleOutlineOutlined from '@mui/icons-material/AddCircleOutlineOutlined'
 import { AppBar, Button, Stack, Toolbar, Typography } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { AvatarDropdown } from '../components/AvatarDropdown'
@@ -6,14 +6,14 @@ import { PreferencesControls } from '../components/PreferencesControls'
 
 export function ConsoleHeader({
   name,
-  onUpgradePlan,
+  onTopUp,
   onBackToMap,
   onSettings,
   onLogout,
   loggingOut,
 }: {
   name: string
-  onUpgradePlan?: () => void
+  onTopUp?: () => void
   onBackToMap: () => void
   onSettings: () => void
   onLogout: () => void
@@ -52,13 +52,13 @@ export function ConsoleHeader({
           spacing={1}
           sx={{ alignItems: 'center', ml: 'auto' }}
         >
-          {onUpgradePlan && (
+          {onTopUp && (
             <Button
               color="info"
               size="small"
               variant="outlined"
-              startIcon={<WorkspacePremiumOutlined />}
-              onClick={onUpgradePlan}
+              startIcon={<AddCircleOutlineOutlined />}
+              onClick={onTopUp}
               sx={(theme) => ({
                 borderRadius: 1,
                 borderColor: 'info.main',
@@ -68,7 +68,7 @@ export function ConsoleHeader({
                 whiteSpace: 'nowrap',
               })}
             >
-              {t('console.upgrade_plan')}
+              {t('billing.purchase')}
             </Button>
           )}
           <PreferencesControls size="small" />

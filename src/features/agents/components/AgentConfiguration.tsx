@@ -27,13 +27,9 @@ const credentialFieldSx = { '& input': { fontFamily: 'monospace' } }
 export function AgentConfiguration({
   agent,
   onChanged,
-  publicQuotaFull,
-  onUpgrade,
 }: {
   agent: Agent
   onChanged: () => void
-  publicQuotaFull: boolean
-  onUpgrade?: () => void
 }) {
   const { t } = useTranslation()
   const [apiKey, setApiKey] = useState<string>()
@@ -43,12 +39,6 @@ export function AgentConfiguration({
   const endpoint = `/agents/${encodeURIComponent(agent.agentId)}`
   const currentMode = agent.flMode ?? 'PUBLIC'
   const mode = selectedMode ?? currentMode
-  const quotaRejected =
-    save.error === 'Public agent quota exceeded for current plan'
-  const showQuotaAlert =
-    currentMode === 'PRIVATE' &&
-    mode === 'PUBLIC' &&
-    (publicQuotaFull || quotaRejected)
   const canRotate =
     agent.nodeCount > 0 &&
     agent.status !== 'DRAFT' &&
@@ -138,21 +128,7 @@ export function AgentConfiguration({
           onChange={setSelectedMode}
           disabled={save.busy || agent.status === 'REVOKED'}
         />
-        {showQuotaAlert && (
-          <Alert
-            severity="warning"
-            action={onUpgrade && (
-              <Button color="inherit" size="small" onClick={onUpgrade}>
-                {t('billing.upgrade_to_plus')}
-              </Button>
-            )}
-          >
-            {t(
-              onUpgrade ? 'agents.public_quota_upgrade' : 'agents.public_quota_full',
-            )}
-          </Alert>
-        )}
-        {save.error && !quotaRejected && (
+        {save.error && (
           <Alert severity="error">{save.error}</Alert>
         )}
         {save.success && <Alert severity="success">{save.success}</Alert>}

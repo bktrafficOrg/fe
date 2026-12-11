@@ -90,8 +90,9 @@ export function SignIn({
   const action = useAction()
   const [email, setEmail] = useState('')
   const google = useGoogleAvailability()
+  const destination = getLoginRedirect()
   const redirectQuery =
-    getLoginRedirect() === '/console' ? '?redirect=/console' : ''
+    destination === '/' ? '' : '?' + new URLSearchParams({ redirect: destination })
   return (
     <AuthLayout>
       <Stack spacing={1}>

@@ -82,7 +82,7 @@ export function Users({ onChanged }: { onChanged: () => void }) {
       renderCell: ({ row }) => <Badge status={row.status} />,
     },
     {
-      field: 'maxAgentsAllowed',
+      field: 'agentQuota',
       headerName: t('admin.quota'),
       width: 98,
       type: 'number',

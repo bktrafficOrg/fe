@@ -3,9 +3,11 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Alert, CircularProgress, Snackbar } from '@mui/material'
 import { clearSession } from './store/session'
 import { api, overloadMessage, refresh } from './services/http'
+import { agentQuotaPath } from './features/billing/route'
 import type { Profile } from './features/auth/types'
 import { logout } from './features/auth/services/session'
 import {
+  billingSignInPath,
   getLoginRedirect,
   takePostLoginRedirect,
 } from './features/auth/redirect'
@@ -29,14 +31,11 @@ const aliases: Record<string, string> = {
   '/about-us': '/guide',
   '/auth': '/auth/login',
   '/console/account': '/console/settings',
-  '/console/subscriptions': '/console/billing',
-  '/billing/return': '/console/billing',
-  '/billing/cancel': '/console/billing',
+  '/billing': agentQuotaPath,
+  '/console/subscriptions': agentQuotaPath,
+  '/billing/return': agentQuotaPath,
+  '/billing/cancel': agentQuotaPath,
   '/console/users': '/console/admin/users',
-  '/console/requests': '/console/admin/users',
-  '/console/admin/requests': '/console/admin/users',
-  '/console/admin/approvals': '/console/admin/users',
-  '/console/admin/subscription-requests': '/console/admin/users',
   '/admin': '/console/admin/fl-servers',
   '/console/admin': '/console/admin/fl-servers',
   '/console/admin/dashboard': '/console/admin/fl-servers',
@@ -61,9 +60,6 @@ function App() {
         ? adminHome
         : '/console/agents'
       : (aliases[rawPath] ?? rawPath)
-  const hasLegacyApprovalTab =
-    path === '/console/admin/users' &&
-    new URLSearchParams(window.location.search).get('tab') === 'approvals'
   const [checked, setChecked] = useState(false)
   const [error, setError] = useState('')
   const [toast, setToast] = useState(0)
@@ -90,7 +86,8 @@ function App() {
         requested === '/console' || requested.startsWith('/console/')
       setProfile(null)
       setChecked(true)
-      if (wasInConsole) navigate('/auth/login', true)
+      if (wasInConsole)
+        navigate(requested === agentQuotaPath ? billingSignInPath() : '/auth/login', true)
     }
     const overloaded = () => setToast((current) => current + 1)
     const restoredPage = (event: PageTransitionEvent) => {
@@ -113,12 +110,11 @@ function App() {
     let active = true
     queueMicrotask(() => {
       if (!active) return
-      if (rawPath !== path || hasLegacyApprovalTab) {
+      if (rawPath !== path) {
         const query = new URLSearchParams(window.location.search)
-        if (hasLegacyApprovalTab) query.delete('tab')
         navigate(query.size ? `${path}?${query}` : path, true)
       } else if (inConsole && checked && !profile) {
-        navigate('/auth/login', true)
+        navigate(path === agentQuotaPath ? billingSignInPath() : '/auth/login', true)
       } else if (path === '/auth/login' && profile) {
         takePostLoginRedirect()
         navigate(getLoginRedirect(), true)
@@ -127,7 +123,7 @@ function App() {
     return () => {
       active = false
     }
-  }, [rawPath, path, hasLegacyApprovalTab, inConsole, checked, profile, navigate])
+  }, [rawPath, path, inConsole, checked, profile, navigate])
 
   useEffect(() => {
     if (!restoreSession) return

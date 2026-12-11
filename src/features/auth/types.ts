@@ -5,5 +5,5 @@ export type Profile = {
   hasLocalPassword?: boolean
   role: 'ADMIN' | 'USER'
   status: 'ACTIVE' | 'SUSPENDED'
-  maxAgentsAllowed: number
+  agentQuota: number
 }

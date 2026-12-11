@@ -138,8 +138,8 @@ export default function Landing({
             <h2>{t('landing.bring_your_devices_online')}</h2>
           </div>
           <ol>
-            <li>{t('landing.sign_in_to_console_and_request')}</li>
-            <li>{t('landing.create_an_agent_once_your_plan')}</li>
+            <li>{t('landing.check_agent_quota')}</li>
+            <li>{t('landing.create_first_agent')}</li>
             <li>{t('landing.install_the_issued_api_key_on')}</li>
           </ol>
           <Button variant="contained" onClick={onConsole}>
