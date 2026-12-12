@@ -5,6 +5,8 @@ import {
   FormLabel,
   Radio,
   RadioGroup,
+  Stack,
+  Switch,
   Typography,
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
@@ -61,5 +63,37 @@ export function AgentModeSelector({
         ))}
       </RadioGroup>
     </FormControl>
+  )
+}
+
+export function NodeDataSharingSwitch({
+  checked,
+  onChange,
+  disabled,
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  disabled?: boolean
+}) {
+  const { t } = useTranslation()
+  const descriptionId = useId()
+
+  return (
+    <Stack>
+      <FormControlLabel
+        control={
+          <Switch
+            checked={checked}
+            onChange={(_, enabled) => onChange(enabled)}
+            slotProps={{ input: { 'aria-describedby': descriptionId } }}
+          />
+        }
+        disabled={disabled}
+        label={t('agents.share_node_data')}
+      />
+      <Typography id={descriptionId} variant="body2" color="text.secondary">
+        {t('agents.share_node_data_description')}
+      </Typography>
+    </Stack>
   )
 }

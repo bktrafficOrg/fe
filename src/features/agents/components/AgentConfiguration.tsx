@@ -18,7 +18,7 @@ import { api } from '../../../services/http'
 import { useAction } from '../../../utils/forms'
 import type { Agent, AgentCredentials, AgentFlMode, LocalTrainingSettings as BucketSettings } from '../types'
 import { AgentDeployment } from './AgentDeployment'
-import { AgentModeSelector } from './AgentModeSelector'
+import { AgentModeSelector, NodeDataSharingSwitch } from './AgentModeSelector'
 import { CronScheduleBuilder } from '../../fl/CronScheduleBuilder'
 import { validCron } from '../../fl/validCron'
 
@@ -34,11 +34,14 @@ export function AgentConfiguration({
   const { t } = useTranslation()
   const [apiKey, setApiKey] = useState<string>()
   const [selectedMode, setSelectedMode] = useState<AgentFlMode>()
+  const [selectedSharing, setSelectedSharing] = useState<boolean>()
   const rotation = useAction()
   const save = useAction()
   const endpoint = `/agents/${encodeURIComponent(agent.agentId)}`
   const currentMode = agent.flMode ?? 'PUBLIC'
   const mode = selectedMode ?? currentMode
+  const currentSharing = agent.shareNodeData ?? currentMode === 'PUBLIC'
+  const shareNodeData = selectedSharing ?? currentSharing
   const canRotate =
     agent.nodeCount > 0 &&
     agent.status !== 'DRAFT' &&
@@ -128,6 +131,11 @@ export function AgentConfiguration({
           onChange={setSelectedMode}
           disabled={save.busy || agent.status === 'REVOKED'}
         />
+        <NodeDataSharingSwitch
+          checked={shareNodeData}
+          onChange={setSelectedSharing}
+          disabled={save.busy || agent.status === 'REVOKED'}
+        />
         {save.error && (
           <Alert severity="error">{save.error}</Alert>
         )}
@@ -136,11 +144,15 @@ export function AgentConfiguration({
           size="small"
           variant="contained"
           loading={save.busy}
-          disabled={mode === currentMode || agent.status === 'REVOKED'}
+          disabled={(mode === currentMode && shareNodeData === currentSharing) || agent.status === 'REVOKED'}
           onClick={() =>
             void save.run(async () => {
-              await api(`${endpoint}/config`, 'PATCH', { flMode: mode })
+              await api(`${endpoint}/config`, 'PATCH', {
+                ...(mode !== currentMode && { flMode: mode }),
+                ...(shareNodeData !== currentSharing && { shareNodeData }),
+              })
               setSelectedMode(undefined)
+              setSelectedSharing(undefined)
               onChanged()
             }, t('agents.fl_mode_saved'))
           }

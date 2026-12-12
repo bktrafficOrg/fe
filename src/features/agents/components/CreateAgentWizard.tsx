@@ -23,7 +23,7 @@ import type { Agent, AgentCredentials, AgentFlMode, DraftTopology } from '../typ
 import { needsAgentSetup } from '../utils/agentTopology'
 import { StepTopology } from './StepTopology'
 import { StepDeploy } from './StepDeploy'
-import { AgentModeSelector } from './AgentModeSelector'
+import { AgentModeSelector, NodeDataSharingSwitch } from './AgentModeSelector'
 
 const agentList = '/console/agents'
 const actionSx = { borderRadius: 1 } as const
@@ -52,6 +52,8 @@ export default function CreateAgentWizard({
   const [description, setDescription] = useState('')
   const [savedMode, setSavedMode] = useState<AgentFlMode>()
   const [selectedMode, setSelectedMode] = useState<AgentFlMode>()
+  const [savedSharing, setSavedSharing] = useState<boolean>()
+  const [selectedSharing, setSelectedSharing] = useState<boolean>()
   const [activated, setActivated] = useState(false)
   const [apiKey, setApiKey] = useState<string>()
   const [saving, setSaving] = useState(false)
@@ -63,6 +65,8 @@ export default function CreateAgentWizard({
   )
   const persistedMode = savedMode ?? resume.data?.flMode ?? 'PUBLIC'
   const flMode = selectedMode ?? persistedMode
+  const persistedSharing = savedSharing ?? resume.data?.shareNodeData ?? persistedMode === 'PUBLIC'
+  const shareNodeData = selectedSharing ?? persistedSharing
   const [quotaError, setQuotaError] = useState<{ used: number; quota: number }>()
   const quotaUsage = quotaError ??
     (usedAgents !== undefined && usedAgents >= quota ? { used: usedAgents, quota } : undefined)
@@ -79,13 +83,17 @@ export default function CreateAgentWizard({
 
   function createDraft() {
     if (endpoint) {
-      if (flMode === persistedMode) {
+      if (flMode === persistedMode && shareNodeData === persistedSharing) {
         setActiveStep(1)
         return
       }
       void action.run(async () => {
-        await api(endpoint + '/config', 'PATCH', { flMode })
+        await api(endpoint + '/config', 'PATCH', {
+          ...(flMode !== persistedMode && { flMode }),
+          ...(shareNodeData !== persistedSharing && { shareNodeData }),
+        })
         setSavedMode(flMode)
+        setSavedSharing(shareNodeData)
         setActiveStep(1)
       })
       return
@@ -97,9 +105,11 @@ export default function CreateAgentWizard({
           name: name.trim(),
           ...(description.trim() && { description: description.trim() }),
           flMode,
+          shareNodeData,
         })
         setAgentId(draft.agentId)
         setSavedMode(flMode)
+        setSavedSharing(shareNodeData)
         setActiveStep(1)
         onCreated()
       } catch (error) {
@@ -302,6 +312,11 @@ export default function CreateAgentWizard({
                 <AgentModeSelector
                   value={flMode}
                   onChange={setSelectedMode}
+                  disabled={busy}
+                />
+                <NodeDataSharingSwitch
+                  checked={shareNodeData}
+                  onChange={setSelectedSharing}
                   disabled={busy}
                 />
               </Stack>
