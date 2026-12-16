@@ -42,7 +42,7 @@ import { MapTopRightMenu } from './MapTopRightMenu'
 import { FlyToPlace, PlaceSearch, type PlaceTarget } from './PlaceSearch'
 import { TimeHorizonSlider } from './TimeHorizonSlider'
 import { trafficColors, trafficLineStyle } from '../traffic-style'
-import { defaultModelId, forecastTargetTime, observedBucketStart } from '../forecastHorizons'
+import { defaultModelId, forecastBucketMs, forecastTargetTime, observedBucketStart } from '../forecastHorizons'
 
 const widget = { position: 'absolute', zIndex: 1000 } as const
 const cityCenter: TrafficPosition = [10.7785, 106.6725]
@@ -145,6 +145,7 @@ export default function TrafficMapPage({
   const [selectedNode, setSelectedNode] = useState<SelectedTrafficNode | null>(null)
   const [nearbyPosition, setNearbyPosition] = useState<TrafficPosition>()
   const observed = selection.minutes === 0
+  const observationMinutes = forecastBucketMs(modelId) / 60_000
   const { forecast, loading, error } = useTrafficForecast(
     selection.targetTimeMs, observed, modelId,
   )
@@ -298,7 +299,7 @@ export default function TrafficMapPage({
                   <div>{t(`traffic_map.level.${level}`)}</div>
                   <div>
                     {observed
-                      ? t('traffic_map.tooltip_real')
+                      ? t('traffic_map.tooltip_real', { minutes: observationMinutes })
                       : t('traffic_map.tooltip_pred', {
                           minutes: selection.minutes,
                         })}
@@ -331,7 +332,7 @@ export default function TrafficMapPage({
                   {observed && bucketStart && (
                     <div>{t('traffic_map.observed_bucket', { time: formatDate(bucketStart) })}</div>
                   )}
-                  {stale && <div>{t(observed ? 'traffic_map.observed_fallback' : 'traffic_map.stale')}</div>}
+                  {stale && <div>{t(observed ? 'traffic_map.observed_fallback' : 'traffic_map.stale', { minutes: observationMinutes })}</div>}
                 </>
               )
               return (
@@ -533,7 +534,7 @@ export default function TrafficMapPage({
                 {loading
                   ? t(observed ? 'traffic_map.loading_real' : 'traffic_map.loading_pred')
                   : observed
-                    ? t('traffic_map.observed_window')
+                    ? t('traffic_map.observed_window', { minutes: observationMinutes })
                     : t('traffic_map.predicted_window', {
                         minutes: selection.minutes,
                         time: formatDate(forecast?.resolvedTimestamp),
@@ -590,7 +591,7 @@ export default function TrafficMapPage({
                   )}
                   {routes.some(({ stale }) => stale) && (
                     <Typography variant="caption" color="text.secondary">
-                      {t(observed ? 'traffic_map.observed_fallback' : 'traffic_map.stale_legend')}
+                      {t(observed ? 'traffic_map.observed_fallback' : 'traffic_map.stale_legend', { minutes: observationMinutes })}
                     </Typography>
                   )}
                 </Stack>

@@ -61,12 +61,12 @@ export async function resolveCurrentLocation({
   reverse?: (position: PlacePosition, signal: AbortSignal) => Promise<string | null>
   onPosition: (location: Location) => void
 }): Promise<Location> {
-  const location = useCache
-    ? cached && cached.expiresAt > Date.now() ? cached : readLocation()
-    : undefined
-  if (location) {
-    onPosition(location)
-    return location
+  if (useCache) {
+    const location = cached && cached.expiresAt > Date.now() ? cached : readLocation()
+    if (location) {
+      onPosition(location)
+      return location
+    }
   }
   if (!navigator.geolocation) throw new CurrentLocationError('unsupported')
 
