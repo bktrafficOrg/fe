@@ -7,6 +7,8 @@ import {
   Box,
   Divider,
   IconButton,
+  MenuItem,
+  TextField,
   Paper,
   Snackbar,
   Stack,
@@ -25,6 +27,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import 'leaflet/dist/leaflet.css'
 import { formatDate } from '../../../utils/format'
+import type { AgentModelId } from '../../agents/types'
 import type { Profile } from '../../auth/types'
 import { initialCenter, voyagerAttribution, useBasemap } from '../basemap'
 import {
@@ -40,7 +43,7 @@ import { MapTopRightMenu } from './MapTopRightMenu'
 import { FlyToPlace, PlaceSearch, type PlaceTarget } from './PlaceSearch'
 import { TimeHorizonSlider } from './TimeHorizonSlider'
 import { trafficColors, trafficLineStyle } from '../traffic-style'
-import { forecastTargetTime, observedBucketStart } from '../forecastHorizons'
+import { defaultModelId, forecastTargetTime, observedBucketStart } from '../forecastHorizons'
 
 const widget = { position: 'absolute', zIndex: 1000 } as const
 const toolbarHeight = 36
@@ -151,6 +154,7 @@ export default function TrafficMapPage({
   const { t, i18n } = useTranslation()
   const basemap = useBasemap()
   const [map, setMap] = useState<LeafletMap | null>(null)
+  const [modelId, setModelId] = useState<AgentModelId>(defaultModelId)
   const [selection, setSelection] = useState<{ minutes: number; targetTimeMs: number }>(() => ({
     minutes: 0,
     targetTimeMs: observedBucketStart(Date.now()),
@@ -165,7 +169,7 @@ export default function TrafficMapPage({
   const [nearbyPosition, setNearbyPosition] = useState<TrafficPosition>()
   const observed = selection.minutes === 0
   const { forecast, loading, error } = useTrafficForecast(
-    selection.targetTimeMs, observed,
+    selection.targetTimeMs, observed, modelId,
   )
   const routes = useMemo(() => (forecast?.data ?? []).flatMap((row) =>
     row.polyline && row.polyline.length >= 2
@@ -608,12 +612,28 @@ export default function TrafficMapPage({
             </Paper>
           )}
           <Paper sx={[glassSurface, { py: 0.5, px: 2, borderRadius: 3 }]}>
+            <TextField
+              select
+              size="small"
+              label={t('agents.wizard_model')}
+              value={modelId}
+              sx={{ mt: 1 }}
+              onChange={(event) => {
+                const model = event.target.value === 'lstm-v1' ? 'lstm-v1' : defaultModelId
+                setModelId(model)
+                setSelection({ minutes: 0, targetTimeMs: observedBucketStart(Date.now(), model) })
+              }}
+            >
+              <MenuItem value="gcn-lstm-v2">{t('agents.wizard_model_v2')}</MenuItem>
+              <MenuItem value="lstm-v1">{t('agents.wizard_model_v1')}</MenuItem>
+            </TextField>
             <TimeHorizonSlider
+              modelId={modelId}
               value={selection.minutes}
               onChange={(minutes) =>
                 setSelection({
                   minutes,
-                  targetTimeMs: forecastTargetTime(Date.now(), minutes),
+                  targetTimeMs: forecastTargetTime(Date.now(), minutes, modelId),
                 })
               }
             />

@@ -28,6 +28,7 @@ type Connection = DraftTopology['connections'][number]
 
 export function StepTopology({
   nodes,
+  singleNode = false,
   connections,
   disabled,
   onAddNode,
@@ -36,6 +37,7 @@ export function StepTopology({
   onRemoveConnection,
 }: DraftTopology & {
   disabled: boolean
+  singleNode?: boolean
   onAddNode: (route: NamedRoute) => Promise<void>
   onRemoveNode: (id: string) => Promise<void>
   onAddConnection: (edge: Connection & { twoWay: boolean }) => Promise<void>
@@ -46,6 +48,7 @@ export function StepTopology({
   const [twoWay, setTwoWay] = useState(false)
   const action = useAction()
   const busy = disabled || action.busy
+  const addDisabled = busy || (singleNode && nodes.length > 0)
   const nodeById = new Map(nodes.map((node) => [node.nodeId, node]))
   const label = (nodeId: string) => {
     const node = nodeById.get(nodeId)
@@ -101,7 +104,7 @@ export function StepTopology({
             variant="text"
             startIcon={<MapOutlined />}
             sx={{ borderRadius: 1, mr: { sm: 1 } }}
-            disabled={busy}
+            disabled={addDisabled}
             onClick={() => setEditor('map')}
           >
             {t('agents.wizard_select_map')}
@@ -111,7 +114,7 @@ export function StepTopology({
             variant="text"
             startIcon={<UploadFileOutlined />}
             sx={{ borderRadius: 1 }}
-            disabled={busy}
+            disabled={addDisabled}
             onClick={() => setEditor('json')}
           >
             {t('agents.wizard_upload_json')}

@@ -1,3 +1,4 @@
+import type { AgentModelId } from '../types'
 import { DockerDeployment } from '../../../components/DockerDeployment'
 
 const options = [
@@ -14,17 +15,20 @@ const options = [
 export function AgentDeployment({
   agentId,
   apiKey,
+  modelId,
 }: {
   agentId: string
   apiKey?: string
+  modelId?: AgentModelId
 }) {
   return (
     <DockerDeployment
       component="agent"
+      model={modelId === 'lstm-v1' ? 'v1' : 'v2'}
       service="edge-agent"
       container="bktraffic-edge-agent"
       port="127.0.0.1:8080:8080"
-      directory="bktraffic-data"
+      directory={modelId === 'lstm-v1' ? 'bktraffic-data-v1' : 'bktraffic-data'}
       mount="/app/data"
       credentials={{
         AGENT_ID: agentId,

@@ -48,6 +48,10 @@ export function FLOverview({ server }: { server: FLServer }) {
   const online = isOnline(server)
   const stats = [
     [t('fl.round_status'), server.currentRoundStatus ?? '—'],
+    [t('agents.wizard_model'), server.schemaVersion === 'lstm-v1'
+      ? t('agents.wizard_model_v1')
+      : server.schemaVersion === 'v1' ? t('agents.wizard_model_v2') : '—'],
+    [t('agents.training_round'), server.currentRoundId ?? '—'],
     [t('fl.model_version'), server.currentModelVersion ?? '—'],
     [t('fl.valid_clients'), server.validClientsCount],
     [

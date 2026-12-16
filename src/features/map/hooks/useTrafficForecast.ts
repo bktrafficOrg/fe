@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { publicApi } from '../../../services/http'
-import { observedBucketStart, trafficRequest } from '../forecastHorizons'
+import { defaultModelId, forecastBucketMs, observedBucketStart, trafficRequest } from '../forecastHorizons'
 
 export type TrafficPosition = [lat: number, lng: number]
 export type TrafficLevel =
@@ -29,11 +29,12 @@ export interface TrafficForecast {
   data: TrafficForecastRow[]
 }
 
-export function useTrafficForecast(targetTimeMs: number, observed: boolean) {
-  const [observedBucket, setObservedBucket] = useState(() => observedBucketStart(Date.now()))
-  const requestKey = observed ? observedBucket : targetTimeMs
+export function useTrafficForecast(targetTimeMs: number, observed: boolean, modelId = defaultModelId) {
+  const [now, setNow] = useState(Date.now)
+  const bucket = observedBucketStart(now, modelId)
+  const requestKey = `${modelId}:${observed ? 'now' : 'forecast'}:${observed ? bucket : targetTimeMs}`
   const [result, setResult] = useState<{
-    requestKey: number | null
+    requestKey: string
     forecast?: TrafficForecast
   }>()
 
@@ -44,7 +45,7 @@ export function useTrafficForecast(targetTimeMs: number, observed: boolean) {
     function refresh() {
       if (inFlight) return
       inFlight = true
-      const requestSpec = trafficRequest(observed, targetTimeMs)
+      const requestSpec = trafficRequest(observed, targetTimeMs, modelId)
       void publicApi<TrafficForecast>(requestSpec.endpoint, {
         params: requestSpec.params,
         signal: request.signal,
@@ -63,9 +64,10 @@ export function useTrafficForecast(targetTimeMs: number, observed: boolean) {
     if (!observed) return () => request.abort()
 
     const syncObservedBucket = () => {
-      setObservedBucket(observedBucketStart(Date.now()))
+      setNow(Date.now())
     }
-    const remainingUntilBucket = 900_000 - (Date.now() % 900_000)
+    const bucketMs = forecastBucketMs(modelId)
+    const remainingUntilBucket = bucketMs - (Date.now() % bucketMs)
     const bucketTimer = window.setTimeout(syncObservedBucket, remainingUntilBucket)
     const interval = window.setInterval(() => {
       syncObservedBucket()
@@ -77,7 +79,7 @@ export function useTrafficForecast(targetTimeMs: number, observed: boolean) {
       window.clearInterval(interval)
       request.abort()
     }
-  }, [observed, requestKey, targetTimeMs])
+  }, [observed, requestKey, targetTimeMs, modelId])
 
   const current = result?.requestKey === requestKey ? result : undefined
   return {

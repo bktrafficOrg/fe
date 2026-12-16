@@ -1,16 +1,20 @@
 import { Slider } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 
-import { forecastHorizons, timeHorizonOptions } from '../forecastHorizons'
+import { defaultModelId, horizonsForModel } from '../forecastHorizons'
+import type { AgentModelId } from '../../agents/types'
 
 export function TimeHorizonSlider({
+  modelId = defaultModelId,
   value,
   onChange,
 }: {
+  modelId?: AgentModelId
   value: number
   onChange: (minutes: number) => void
 }) {
   const { t } = useTranslation()
+  const forecastHorizons = horizonsForModel(modelId)
   const marks = [{ value: 0, label: t('traffic_map.now') }, ...forecastHorizons.map((minutes) => ({
     value: minutes,
     label: t('traffic_map.short_minutes', { minutes }),
@@ -22,7 +26,7 @@ export function TimeHorizonSlider({
     <Slider
       aria-label={t('traffic_map.select_horizon')}
       getAriaValueText={valueText}
-      value={timeHorizonOptions.includes(value as (typeof timeHorizonOptions)[number]) ? value : 0}
+      value={marks.some((mark) => mark.value === value) ? value : 0}
       min={0}
       max={forecastHorizons[forecastHorizons.length - 1]}
       step={null}

@@ -1,5 +1,6 @@
 export type AgentStatus = 'DRAFT' | 'ONLINE' | 'OFFLINE' | 'PAUSED' | 'REVOKED'
 export type AgentFlMode = 'PUBLIC' | 'PRIVATE'
+export type AgentModelId = 'lstm-v1' | 'gcn-lstm-v2'
 export type AgentSignalStatus =
   | 'CONNECTED'
   | 'DISCONNECTED'
@@ -35,10 +36,11 @@ export type AgentHealth = {
     | 'WAITING'
     | 'INACTIVE'
     | 'UNCONFIGURED'
+    | 'NOT_SHARED'
   lastSubmissionAt: string | null
   nodes?: {
     nodeId: string
-    status: 'HEALTHY' | 'NO_SIGNAL' | 'WAITING' | 'INACTIVE'
+    status: 'HEALTHY' | 'NO_SIGNAL' | 'WAITING' | 'INACTIVE' | 'NOT_SHARED'
     lastSubmissionAt: string | null
   }[]
 }
@@ -80,6 +82,7 @@ export type Agent = {
   description?: string
   status: AgentStatus
   flMode?: AgentFlMode
+  modelId?: AgentModelId
   shareNodeData?: boolean
   localTrainingEpochs?: number
   localTrainingCron?: string
@@ -88,6 +91,7 @@ export type Agent = {
   setupCompleted?: boolean
   controlPlaneConnectedAt?: string | null
   schemaVersion: string
+  flSchemaVersion?: string
   signalStatus?: AgentSignalStatus
   lastSeenAt?: string | null
   nodeCount: number

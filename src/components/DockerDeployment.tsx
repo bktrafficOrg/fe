@@ -39,6 +39,7 @@ export function DockerDeployment({
   mount,
   credentials,
   apiKey,
+  model,
   options,
   useHostGateway = false,
   prompt = 'agents.deploy_paste',
@@ -51,6 +52,7 @@ export function DockerDeployment({
   mount: string
   credentials: Record<string, string>
   apiKey?: string
+  model?: 'v1' | 'v2'
   options: readonly (readonly [string, string, string])[]
   useHostGateway?: boolean
   prompt?: string
@@ -58,7 +60,11 @@ export function DockerDeployment({
   const { t } = useTranslation()
   const [mode, setMode] = useState<Mode>('cli')
   const { data, loading, failed, refresh } = useImageVersions(component)
-  const versions = data?.versions ?? []
+  const versions = (data?.versions ?? []).filter(({ tag }) => {
+    if (!model) return true
+    const isV1 = tag === 'v1' || tag.startsWith('v1-')
+    return model === 'v1' ? isV1 : !isV1
+  })
   const [chosenTag, setChosenTag] = useState('')
   const selectedTag =
     versions.find(({ tag }) => tag === chosenTag)?.tag ?? versions[0]?.tag ?? ''
@@ -146,7 +152,7 @@ export function DockerDeployment({
           size="small"
           label={t('agents.deploy_version')}
           value={selectedTag}
-          disabled={loading || !data}
+          disabled={loading || !versions.length}
           onChange={(event) => setChosenTag(event.target.value)}
           sx={{ minWidth: 104, maxWidth: 320 }}
         >
@@ -168,7 +174,7 @@ export function DockerDeployment({
             </IconButton>
           </span>
         </Tooltip>
-        {data && (
+        {selectedTag && (
           <Box sx={{ ml: 'auto' }}>
             <CopyButton
               key={`${mode}:${selectedTag}`}
@@ -178,7 +184,7 @@ export function DockerDeployment({
           </Box>
         )}
       </Stack>
-      {failed && (
+      {(failed || (!loading && data && !versions.length)) && (
         <Typography role="status" color="error" variant="body2">
           {t('agents.deploy_versions_error')}
         </Typography>
@@ -188,7 +194,7 @@ export function DockerDeployment({
           {t('agents.deploy_versions_loading')}
         </Typography>
       )}
-      {data && (
+      {selectedTag && (
         <Box
           component="pre"
           sx={{

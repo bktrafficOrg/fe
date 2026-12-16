@@ -38,6 +38,9 @@ export function AgentStatistics({
 
   function federatedSpeedError(label: string, ratio?: number | null): TrainingValue {
     if (ratio == null) return { label }
+    if (metrics?.schemaVersion === 'lstm-v1-speed-zscore') {
+      return { label, value: ratio, unit: 'km/h' }
+    }
     const ratioText = formatRatio.format(ratio)
     return {
       label,

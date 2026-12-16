@@ -11,7 +11,7 @@ import {
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../services/http'
-import type { Agent, AgentCredentials } from '../types'
+import type { Agent, AgentCredentials, AgentModelId } from '../types'
 import { hasAgentConnected } from '../utils/agentTopology'
 import { AgentDeployment } from './AgentDeployment'
 import { CopyButton } from '../../../components/CopyButton'
@@ -27,12 +27,14 @@ const credentialFieldSx = {
 export function StepDeploy({
   agentId,
   apiKey,
+  modelId,
   onKeyChange,
   onBack,
   onDone,
 }: {
   agentId: string
   apiKey?: string
+  modelId: AgentModelId
   onKeyChange: (apiKey: string) => void
   onBack: () => void
   onDone: () => void
@@ -141,7 +143,7 @@ export function StepDeploy({
           </Confirm>
         </Stack>
       )}
-      <AgentDeployment agentId={agentId} apiKey={apiKey} />
+      <AgentDeployment agentId={agentId} apiKey={apiKey} modelId={modelId} />
       <Alert
         severity={connected ? 'success' : 'warning'}
         icon={

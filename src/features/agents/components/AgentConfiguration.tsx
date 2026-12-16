@@ -124,7 +124,7 @@ export function AgentConfiguration({
           )}
         </Stack>
         <Divider flexItem />
-        <AgentDeployment agentId={agent.agentId} apiKey={apiKey} />
+        <AgentDeployment agentId={agent.agentId} apiKey={apiKey} modelId={agent.modelId} />
         <Divider flexItem />
         <AgentModeSelector
           value={mode}

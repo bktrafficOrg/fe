@@ -4,6 +4,7 @@ import {
   Alert,
   Button,
   Divider,
+  MenuItem,
   Paper,
   Stack,
   Step,
@@ -19,7 +20,7 @@ import { agentQuotaPath } from '../../billing/route'
 import { useResource } from '../../../hooks/useApi'
 import { api, ApiError } from '../../../services/http'
 import { useAction } from '../../../utils/forms'
-import type { Agent, AgentCredentials, AgentFlMode, DraftTopology } from '../types'
+import type { Agent, AgentCredentials, AgentFlMode, AgentModelId, DraftTopology } from '../types'
 import { needsAgentSetup } from '../utils/agentTopology'
 import { StepTopology } from './StepTopology'
 import { StepDeploy } from './StepDeploy'
@@ -50,6 +51,7 @@ export default function CreateAgentWizard({
   const [step, setActiveStep] = useState<number>()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
+  const [selectedModel, setSelectedModel] = useState<AgentModelId>('gcn-lstm-v2')
   const [savedMode, setSavedMode] = useState<AgentFlMode>()
   const [selectedMode, setSelectedMode] = useState<AgentFlMode>()
   const [savedSharing, setSavedSharing] = useState<boolean>()
@@ -65,6 +67,7 @@ export default function CreateAgentWizard({
   )
   const persistedMode = savedMode ?? resume.data?.flMode ?? 'PUBLIC'
   const flMode = selectedMode ?? persistedMode
+  const modelId = resumeId ? resume.data?.modelId ?? 'gcn-lstm-v2' : selectedModel
   const persistedSharing = savedSharing ?? resume.data?.shareNodeData ?? persistedMode === 'PUBLIC'
   const shareNodeData = selectedSharing ?? persistedSharing
   const [quotaError, setQuotaError] = useState<{ used: number; quota: number }>()
@@ -105,6 +108,7 @@ export default function CreateAgentWizard({
           name: name.trim(),
           ...(description.trim() && { description: description.trim() }),
           flMode,
+          modelId,
           shareNodeData,
         })
         setAgentId(draft.agentId)
@@ -309,6 +313,17 @@ export default function CreateAgentWizard({
                   disabled={!!agentId || busy}
                   slotProps={{ htmlInput: { maxLength: 500 } }}
                 />
+                <TextField
+                  select
+                  size="small"
+                  label={t('agents.wizard_model')}
+                  value={modelId}
+                  disabled={!!agentId || busy}
+                  onChange={(event) => setSelectedModel(event.target.value === 'lstm-v1' ? 'lstm-v1' : 'gcn-lstm-v2')}
+                >
+                  <MenuItem value="lstm-v1">{t('agents.wizard_model_v1')}</MenuItem>
+                  <MenuItem value="gcn-lstm-v2">{t('agents.wizard_model_v2')}</MenuItem>
+                </TextField>
                 <AgentModeSelector
                   value={flMode}
                   onChange={setSelectedMode}
@@ -342,6 +357,7 @@ export default function CreateAgentWizard({
                 {topology.data ? (
                   <StepTopology
                     nodes={topology.data.nodes}
+                    singleNode={modelId === 'lstm-v1'}
                     connections={topology.data.connections}
                     disabled={busy || topology.loading || !!topology.error}
                     onAddNode={({ nodeName, ...route }) =>
@@ -385,6 +401,7 @@ export default function CreateAgentWizard({
               <StepDeploy
                 agentId={agentId}
                 apiKey={apiKey}
+                modelId={modelId}
                 onKeyChange={setApiKey}
                 onBack={() => setActiveStep(1)}
                 onDone={finish}

@@ -55,6 +55,7 @@ export function Badge({ status, label }: { status: string; label?: string }) {
     DEGRADED: t('ui.partial_signal_loss'),
     DISCONNECTED: t('ui.disconnected'),
     NO_SIGNAL: t('ui.no_signal'),
+    NOT_SHARED: t('ui.forecast_not_shared'),
     WAITING: t('ui.waiting_for_data'),
     INACTIVE: t('ui.monitoring_inactive'),
     UNCONFIGURED: t('ui.no_routes'),

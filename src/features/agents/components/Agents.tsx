@@ -142,8 +142,8 @@ export function Agents({
             </Typography>
           </Button>
           <SchemaVersionChip
-            version={row.schemaVersion}
-            activeVersions={flStatus.data?.schemaVersions}
+            version={row.flSchemaVersion ?? (row.modelId === 'lstm-v1' ? 'lstm-v1' : row.schemaVersion)}
+            activeVersions={row.flMode === 'PRIVATE' ? undefined : flStatus.data?.schemaVersions}
           />
         </Stack>
       ),
@@ -560,8 +560,8 @@ export function AgentDetail({
           {signalStatus && <Badge status={signalStatus} />}
           {agent.data && (
             <SchemaVersionChip
-              version={agent.data.schemaVersion}
-              activeVersions={flStatus.data?.schemaVersions}
+              version={agent.data.flSchemaVersion ?? (agent.data.modelId === 'lstm-v1' ? 'lstm-v1' : agent.data.schemaVersion)}
+              activeVersions={privateMode ? undefined : flStatus.data?.schemaVersions}
             />
           )}
         </div>
