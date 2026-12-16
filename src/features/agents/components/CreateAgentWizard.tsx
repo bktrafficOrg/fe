@@ -26,17 +26,20 @@ import { StepTopology } from './StepTopology'
 import { StepDeploy } from './StepDeploy'
 import { AgentModeSelector, NodeDataSharingSwitch } from './AgentModeSelector'
 
-const agentList = '/console/agents'
 const actionSx = { borderRadius: 1 } as const
 
 export default function CreateAgentWizard({
   navigate,
+  agentListPath,
+  ownerId,
   quota,
   usedAgents,
   onCreated,
 }: {
   navigate: (path: string) => void
-  quota: number
+  agentListPath: string
+  ownerId: string
+  quota?: number
   usedAgents?: number
   onCreated: () => void
 }) {
@@ -72,9 +75,11 @@ export default function CreateAgentWizard({
   const shareNodeData = selectedSharing ?? persistedSharing
   const [quotaError, setQuotaError] = useState<{ used: number; quota: number }>()
   const quotaUsage = quotaError ??
-    (usedAgents !== undefined && usedAgents >= quota ? { used: usedAgents, quota } : undefined)
+    (quota !== undefined && usedAgents !== undefined && usedAgents >= quota
+      ? { used: usedAgents, quota }
+      : undefined)
   const setupAvailable =
-    !resumeId || (resume.data && needsAgentSetup(resume.data))
+    !resumeId || (resume.data?.ownerId === ownerId && needsAgentSetup(resume.data))
   const isDraft = !activated && (!resumeId || resume.data?.status === 'DRAFT')
   const activeStep =
     step ?? (resumeId ? (!isDraft && resume.data?.nodeCount ? 2 : 1) : 0)
@@ -82,7 +87,7 @@ export default function CreateAgentWizard({
     setupAvailable && endpoint ? endpoint + '/nodes' : null,
   )
   const busy = saving || action.busy
-  const finish = () => navigate(agentList)
+  const finish = () => navigate(agentListPath)
 
   function createDraft() {
     if (endpoint) {

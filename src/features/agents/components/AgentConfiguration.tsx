@@ -27,9 +27,11 @@ const credentialFieldSx = { '& input': { fontFamily: 'monospace' } }
 export function AgentConfiguration({
   agent,
   onChanged,
+  canRotateKey,
 }: {
   agent: Agent
   onChanged: () => void
+  canRotateKey: boolean
 }) {
   const { t } = useTranslation()
   const [apiKey, setApiKey] = useState<string>()
@@ -43,6 +45,7 @@ export function AgentConfiguration({
   const currentSharing = agent.shareNodeData ?? currentMode === 'PUBLIC'
   const shareNodeData = selectedSharing ?? currentSharing
   const canRotate =
+    canRotateKey &&
     agent.nodeCount > 0 &&
     agent.status !== 'DRAFT' &&
     agent.status !== 'REVOKED'

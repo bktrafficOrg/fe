@@ -79,7 +79,8 @@ export default function Console({
   const { t } = useTranslation()
 
   const admin = profile.role === 'ADMIN'
-  const isCreating = path === '/console/agents/create'
+  const agentListPath = admin ? '/console/admin/agents' : '/console/agents'
+  const isCreating = path === agentListPath + '/create'
   const agentId = /^\/console\/agents\/([^/]+)\/?$/.exec(path)?.[1]
   const adminAgentId = /^\/console\/admin\/agents\/([^/]+)$/.exec(path)?.[1]
   const flServerId = /^\/console\/admin\/fl-servers\/([^/]+)$/.exec(path)?.[1]
@@ -205,6 +206,15 @@ export default function Console({
           >
             {path === '/console/settings' ? (
               <Account profile={profile} onProfile={onProfile} onEnd={onEnd} />
+            ) : isCreating ? (
+              <CreateAgentWizard
+                navigate={navigate}
+                agentListPath={agentListPath}
+                ownerId={profile.userId}
+                onCreated={stats.reload}
+                quota={admin ? undefined : agentQuota}
+                usedAgents={stats.data?.quotaUsed}
+              />
             ) : admin ? (
               path === '/console/admin/users' ? (
                 <UserManagement />
@@ -220,7 +230,8 @@ export default function Console({
                   agentId={adminAgentId}
                   navigate={navigate}
                   onChanged={stats.reload}
-                  readOnly
+                  agentListPath={agentListPath}
+                  ownerId={profile.userId}
                 />
               ) : path === '/console/admin/fl-servers' ? (
                 <FLServerListPage navigate={navigate} />
@@ -241,19 +252,14 @@ export default function Console({
               <ErrorNote
                 error={t('console.only_administrators_can_access_this_page')}
               />
-            ) : isCreating ? (
-              <CreateAgentWizard
-                navigate={navigate}
-                onCreated={stats.reload}
-                quota={agentQuota}
-                usedAgents={stats.data?.quotaUsed}
-              />
             ) : agentId ? (
               <AgentDetail
                 key={agentId}
                 agentId={agentId}
                 navigate={navigate}
                 onChanged={stats.reload}
+                agentListPath={agentListPath}
+                ownerId={profile.userId}
               />
             ) : path === '/console/agents' ? (
               <Agents

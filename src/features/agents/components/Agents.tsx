@@ -109,8 +109,11 @@ export function Agents({
         agent.agentId.includes(value) ||
         agent.name?.toLowerCase().includes(value)),
   )
+  const agentListPath = admin ? '/console/admin/agents' : '/console/agents'
   const detailsPath = (agent: Agent) =>
-    `${admin ? '/console/admin/agents' : '/console/agents'}/${encodeURIComponent(agent.agentId)}`
+    `${agentListPath}/${encodeURIComponent(agent.agentId)}`
+  const canContinueSetup = (agent: Agent) =>
+    agent.ownerId === profile.userId && needsAgentSetup(agent)
   const columns: GridColDef<Agent>[] = [
     {
       field: 'name',
@@ -214,14 +217,14 @@ export function Agents({
           onClick={(event) => {
             event.stopPropagation()
             navigate(
-              !admin && needsAgentSetup(row)
-                ? `/console/agents/create?resume=${encodeURIComponent(row.agentId)}`
+              canContinueSetup(row)
+                ? `${agentListPath}/create?resume=${encodeURIComponent(row.agentId)}`
                 : detailsPath(row),
             )
           }}
         >
           {t(
-            !admin && needsAgentSetup(row)
+            canContinueSetup(row)
               ? 'agents.wizard_continue_draft'
               : 'agents.details',
           )}
@@ -304,16 +307,15 @@ export function Agents({
           >
             {t('common.refresh')}
           </Button>
-          {!admin && (
-            <Button
-              startIcon={<Add />}
-              variant="contained"
-              onClick={() => navigate('/console/agents/create')}
-              sx={{ flexShrink: 0, minHeight: 42, px: 2, borderRadius: 1 }}
-            >
-              {t('agents.create_agent')}
-            </Button>
-          )}
+          <Button
+            size={admin ? 'small' : 'medium'}
+            startIcon={<Add />}
+            variant="contained"
+            onClick={() => navigate(agentListPath + '/create')}
+            sx={{ flexShrink: 0, ...(!admin && { minHeight: 42 }), px: 2, borderRadius: 1 }}
+          >
+            {t('agents.create_agent')}
+          </Button>
         </Stack>
         <Box sx={managementTableViewportSx}>
           <DataGrid
@@ -457,18 +459,21 @@ export function AgentDetail({
   agentId,
   navigate,
   onChanged,
-  readOnly = false,
+  agentListPath,
+  ownerId,
 }: {
   agentId: string
   navigate: (path: string) => void
   onChanged: () => void
-  readOnly?: boolean
+  agentListPath: string
+  ownerId: string
 }) {
   const { t } = useTranslation()
 
   const endpoint = `/agents/${encodeURIComponent(agentId)}`
   const topology = `/topology${endpoint}`
   const agent = useResource<Agent>(endpoint, flPollMs)
+  const readOnly = agent.data?.ownerId !== ownerId
   const flStatus = useResource<FLStatus>(flStatusPath, flPollMs)
   const detail = useResource<AgentTopology>(topology)
   const action = useAction()
@@ -538,9 +543,7 @@ export function AgentDetail({
         <div>
           <Button
             size="small"
-            onClick={() =>
-              navigate(readOnly ? '/console/admin/agents' : '/console/agents')
-            }
+            onClick={() => navigate(agentListPath)}
             sx={{ p: 0, minWidth: 0, color: 'var(--accent)' }}
           >
             {t('agents.agents_agent_details')}
@@ -855,6 +858,7 @@ export function AgentDetail({
             <AgentConfiguration
               agent={agent.data}
               onChanged={reload}
+              canRotateKey={!readOnly}
             />
             {!readOnly && (
               <Paper component="section" variant="outlined" sx={{ p: 2 }}>
@@ -908,7 +912,7 @@ export function AgentDetail({
                         action.run(async () => {
                           await api(topology, 'DELETE')
                           onChanged()
-                          navigate('/console/agents')
+                          navigate(agentListPath)
                         })
                       }
                     >
