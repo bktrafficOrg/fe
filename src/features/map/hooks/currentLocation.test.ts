@@ -60,6 +60,25 @@ describe('resolveCurrentLocation', () => {
     expect(reverse).not.toHaveBeenCalled()
   })
 
+  it('requests browser geolocation for map initialization even with cached coordinates', async () => {
+    const cached = { position: [10, 106] as [number, number], label: 'District 1', expiresAt: now + 1000 }
+    stored.set(storageKey, JSON.stringify(cached))
+    const location = await resolveCurrentLocation({
+      cached,
+      useCache: false,
+      signal: new AbortController().signal,
+      onPosition,
+    })
+    expect(getCurrentPosition).toHaveBeenCalledOnce()
+    expect(location.position).toEqual([10.123456, 106.123456])
+  })
+
+  it('reports unsupported geolocation before publishing a position', async () => {
+    vi.stubGlobal('navigator', {})
+    await expect(locate()).rejects.toMatchObject({ code: 'unsupported' })
+    expect(onPosition).not.toHaveBeenCalled()
+  })
+
   it('caches and reuses GPS accuracy when used without reverse lookup', async () => {
     const signal = new AbortController().signal
     const first = await resolveCurrentLocation({ signal, onPosition })

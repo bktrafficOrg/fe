@@ -1,6 +1,6 @@
 import type { AgentModelId } from '../agents/types'
 
-export const defaultModelId: AgentModelId = 'gcn-lstm-v2'
+export const defaultModelId: AgentModelId = 'lstm-v1'
 export const forecastHorizons = [15, 30, 60, 90] as const
 export const timeHorizonOptions = [0, ...forecastHorizons] as const
 

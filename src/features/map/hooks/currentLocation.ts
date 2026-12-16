@@ -50,16 +50,20 @@ export class CurrentLocationError extends Error {
 
 export async function resolveCurrentLocation({
   cached,
+  useCache = true,
   signal,
   reverse,
   onPosition,
 }: {
   cached?: Location
+  useCache?: boolean
   signal: AbortSignal
   reverse?: (position: PlacePosition, signal: AbortSignal) => Promise<string | null>
   onPosition: (location: Location) => void
 }): Promise<Location> {
-  const location = cached && cached.expiresAt > Date.now() ? cached : readLocation()
+  const location = useCache
+    ? cached && cached.expiresAt > Date.now() ? cached : readLocation()
+    : undefined
   if (location) {
     onPosition(location)
     return location

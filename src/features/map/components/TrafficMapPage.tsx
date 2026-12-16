@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import HubOutlined from '@mui/icons-material/HubOutlined'
 import Add from '@mui/icons-material/Add'
 import Remove from '@mui/icons-material/Remove'
@@ -15,21 +15,20 @@ import {
   Typography,
 } from '@mui/material'
 import type { Theme } from '@mui/material/styles'
-import { latLngBounds, type Map as LeafletMap } from 'leaflet'
+import type { Map as LeafletMap } from 'leaflet'
 import {
   MapContainer,
   Polyline,
   Popup,
   TileLayer,
   Tooltip,
-  useMap,
 } from 'react-leaflet'
 import { useTranslation } from 'react-i18next'
 import 'leaflet/dist/leaflet.css'
 import { formatDate } from '../../../utils/format'
 import type { AgentModelId } from '../../agents/types'
 import type { Profile } from '../../auth/types'
-import { initialCenter, voyagerAttribution, useBasemap } from '../basemap'
+import { voyagerAttribution, useBasemap } from '../basemap'
 import {
   type TrafficLevel,
   type TrafficPosition,
@@ -46,6 +45,8 @@ import { trafficColors, trafficLineStyle } from '../traffic-style'
 import { defaultModelId, forecastTargetTime, observedBucketStart } from '../forecastHorizons'
 
 const widget = { position: 'absolute', zIndex: 1000 } as const
+const cityCenter: TrafficPosition = [10.7785, 106.6725]
+const cityZoom = 14
 const toolbarHeight = 36
 const compactAlert = {
   py: 0,
@@ -67,30 +68,6 @@ const glassSurface = (theme: Theme) => ({
   borderRadius: 2,
   boxShadow: 3,
 })
-
-function MapViewport({
-  paths,
-  hasSearched,
-}: {
-  paths: TrafficPosition[][]
-  hasSearched: boolean
-}) {
-  const map = useMap()
-  const hasFramedForecast = useRef(false)
-
-  useEffect(() => {
-    if (hasSearched || hasFramedForecast.current || !paths.length) return
-    hasFramedForecast.current = true
-    map.fitBounds(latLngBounds(paths.flat()), {
-      animate: false,
-      paddingTopLeft: [36, 138],
-      paddingBottomRight: [36, 132],
-      maxZoom: 16,
-    })
-  }, [map, paths, hasSearched])
-
-  return null
-}
 
 function MapZoomControls({ map }: { map: LeafletMap }) {
   const { t } = useTranslation()
@@ -160,7 +137,7 @@ export default function TrafficMapPage({
     targetTimeMs: observedBucketStart(Date.now()),
   }))
   const [place, setPlace] = useState<PlaceTarget | null>(null)
-  const location = useCurrentLocation()
+  const { locate, cancel, busy: locating, error: locationError } = useCurrentLocation()
   const [currentLocation, setCurrentLocation] = useState<Location | null>(null)
   const [pendingLocation, setPendingLocation] = useState<TrafficPosition>()
   const [locationFocused, setLocationFocused] = useState(false)
@@ -197,16 +174,29 @@ export default function TrafficMapPage({
 
   useEffect(() => {
     if (!map) return
+    const timer = window.setTimeout(() => {
+      locate((found) => {
+        setCurrentLocation(found)
+        setPlace({ position: found.position, currentLocation: true })
+        setLocationFocused(true)
+      }, { automatic: true })
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [map, locate])
+
+  useEffect(() => {
+    if (!map) return
     const stopFocus = () => {
+      cancel()
       setLocationFocused(false)
       setPendingLocation(undefined)
     }
     map.on('dragstart', stopFocus)
     return () => { map.off('dragstart', stopFocus) }
-  }, [map])
+  }, [map, cancel])
 
-  function locate() {
-    location.locate((found) => {
+  function locateManually() {
+    locate((found) => {
       setCurrentLocation(found)
       setPlace({ position: found.position, currentLocation: true })
       setLocationFocused(true)
@@ -267,8 +257,8 @@ export default function TrafficMapPage({
       <Box className="leaflet-shell">
         <MapContainer
           ref={setMap}
-          center={initialCenter}
-          zoom={12}
+          center={cityCenter}
+          zoom={cityZoom}
           minZoom={0}
           maxZoom={20}
           zoomControl={false}
@@ -280,10 +270,6 @@ export default function TrafficMapPage({
               maxZoom={20}
             />
           )}
-          <MapViewport
-            paths={routes.map(({ polyline }) => polyline)}
-            hasSearched={place !== null}
-          />
           <FlyToPlace
             target={place}
             currentPosition={currentLocation?.position ?? null}
@@ -355,7 +341,7 @@ export default function TrafficMapPage({
                     pathOptions={active ? { ...style, weight: (style.weight ?? 5) + 4, opacity: 1 } : style}
                     eventHandlers={{
                       click: ({ latlng }) => {
-                        location.cancel()
+                        cancel()
                         setPendingLocation(undefined)
                         setLocationFocused(false)
                         setNoNearbyNode(false)
@@ -438,7 +424,7 @@ export default function TrafficMapPage({
           <PlaceSearch
             near={currentLocation?.position}
             onPlace={(target) => {
-              location.cancel()
+              cancel()
               setPlace(target)
               setLocationFocused(false)
               setPendingLocation(undefined)
@@ -490,10 +476,10 @@ export default function TrafficMapPage({
             <MapZoomControls map={map} />
             <CurrentLocationControl
               active={locationFocused}
-              loading={location.busy}
-              error={location.error}
-              onLocate={locate}
-              onDismissError={location.cancel}
+              loading={locating}
+              error={locationError}
+              onLocate={locateManually}
+              onDismissError={cancel}
             />
           </Stack>
         )}
@@ -619,7 +605,8 @@ export default function TrafficMapPage({
               value={modelId}
               sx={{ mt: 1 }}
               onChange={(event) => {
-                const model = event.target.value === 'lstm-v1' ? 'lstm-v1' : defaultModelId
+                const model = event.target.value
+                if (model !== 'lstm-v1' && model !== 'gcn-lstm-v2') return
                 setModelId(model)
                 setSelection({ minutes: 0, targetTimeMs: observedBucketStart(Date.now(), model) })
               }}
