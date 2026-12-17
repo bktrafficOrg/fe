@@ -14,7 +14,7 @@ import { Confirm } from '../../components/ui'
 import { useAction } from '../../utils/forms'
 import { rotateFLKey } from './flApi'
 
-export function FLServerCredentials({ serverId }: { serverId: string }) {
+export function FLServerCredentials({ serverId, schemaVersion }: { serverId: string; schemaVersion?: string }) {
   const { t } = useTranslation()
   const [key, setKey] = useState<string>()
   const rotation = useAction()
@@ -73,7 +73,7 @@ export function FLServerCredentials({ serverId }: { serverId: string }) {
         >
           {t('fl.rotate_warning')}
         </Confirm>
-        <FLServerDeployment serverId={serverId} apiKey={key} />
+        <FLServerDeployment serverId={serverId} apiKey={key} schemaVersion={schemaVersion} />
       </Stack>
     </Paper>
   )

@@ -234,7 +234,7 @@ export default function FLServerDetailPage({
               </Typography>
             </Paper>
             {tab === 1 && (
-              <FLServerCredentials key={serverId} serverId={serverId} />
+              <FLServerCredentials key={serverId} serverId={serverId} schemaVersion={server?.schemaVersion} />
             )}
             <FLConfiguration
               key={snapshot.etag}

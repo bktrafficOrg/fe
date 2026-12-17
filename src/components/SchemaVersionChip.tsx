@@ -1,5 +1,6 @@
 import { Chip, Tooltip } from '@mui/material'
 import { useTranslation } from 'react-i18next'
+import { flSchemaLabel } from '../utils/trafficModels'
 
 export function SchemaVersionChip({
   version,
@@ -16,8 +17,8 @@ export function SchemaVersionChip({
     <Tooltip
       title={
         mismatch
-          ? t('fl.schema_mismatch', { versions: activeVersions?.join(', ') })
-          : t('fl.schema_version')
+          ? t('fl.schema_mismatch', { versions: activeVersions?.map(flSchemaLabel).join(', ') })
+          : t('fl.schema_version', { version })
       }
       describeChild
     >
@@ -25,12 +26,11 @@ export function SchemaVersionChip({
         size="small"
         variant="outlined"
         color={mismatch ? 'warning' : 'primary'}
-        label={version}
+        label={flSchemaLabel(version)}
         tabIndex={mismatch ? 0 : undefined}
         sx={{
           height: 21,
           flexShrink: 0,
-          fontFamily: 'monospace',
           '& .MuiChip-label': {
             px: 0.75,
             maxWidth: 150,

@@ -23,6 +23,8 @@ import {
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { useImageVersions, type ImageComponent } from '../hooks/useImageVersions'
+import type { AgentModelId } from '../features/agents/types'
+import { imageTagMatchesModel, trafficModelLabels } from '../utils/trafficModels'
 import { CopyButton } from './CopyButton'
 
 type Mode = 'cli' | 'compose'
@@ -39,7 +41,8 @@ export function DockerDeployment({
   mount,
   credentials,
   apiKey,
-  model,
+  modelId,
+  onModelChange,
   options,
   useHostGateway = false,
   prompt = 'agents.deploy_paste',
@@ -52,7 +55,8 @@ export function DockerDeployment({
   mount: string
   credentials: Record<string, string>
   apiKey?: string
-  model?: 'v1' | 'v2'
+  modelId: AgentModelId
+  onModelChange?: (modelId: AgentModelId) => void
   options: readonly (readonly [string, string, string])[]
   useHostGateway?: boolean
   prompt?: string
@@ -60,11 +64,7 @@ export function DockerDeployment({
   const { t } = useTranslation()
   const [mode, setMode] = useState<Mode>('cli')
   const { data, loading, failed, refresh } = useImageVersions(component)
-  const versions = (data?.versions ?? []).filter(({ tag }) => {
-    if (!model) return true
-    const isV1 = tag === 'v1' || tag.startsWith('v1-')
-    return model === 'v1' ? isV1 : !isV1
-  })
+  const versions = (data?.versions ?? []).filter(({ tag }) => imageTagMatchesModel(tag, modelId, component))
   const [chosenTag, setChosenTag] = useState('')
   const selectedTag =
     versions.find(({ tag }) => tag === chosenTag)?.tag ?? versions[0]?.tag ?? ''
@@ -135,6 +135,22 @@ export function DockerDeployment({
         useFlexGap
         sx={{ alignItems: 'center', flexWrap: 'wrap' }}
       >
+        {onModelChange && (
+          <TextField
+            select
+            size="small"
+            label={t('agents.wizard_model')}
+            value={modelId}
+            onChange={(event) => {
+              setChosenTag('')
+              onModelChange(event.target.value === 'lstm-v1' ? 'lstm-v1' : 'gcn-lstm-v2')
+            }}
+            sx={{ minWidth: 158 }}
+          >
+            <MenuItem value="lstm-v1">{trafficModelLabels['lstm-v1']}</MenuItem>
+            <MenuItem value="gcn-lstm-v2">{trafficModelLabels['gcn-lstm-v2']}</MenuItem>
+          </TextField>
+        )}
         <ToggleButtonGroup
           exclusive
           value={mode}
@@ -186,7 +202,9 @@ export function DockerDeployment({
       </Stack>
       {(failed || (!loading && data && !versions.length)) && (
         <Typography role="status" color="error" variant="body2">
-          {t('agents.deploy_versions_error')}
+          {failed
+            ? t('agents.deploy_versions_error')
+            : t('agents.deploy_no_model_versions', { model: trafficModelLabels[modelId] })}
         </Typography>
       )}
       {loading && !data && (

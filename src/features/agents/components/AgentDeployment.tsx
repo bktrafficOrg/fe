@@ -24,7 +24,7 @@ export function AgentDeployment({
   return (
     <DockerDeployment
       component="agent"
-      model={modelId === 'lstm-v1' ? 'v1' : 'v2'}
+      modelId={modelId ?? 'gcn-lstm-v2'}
       service="edge-agent"
       container="bktraffic-edge-agent"
       port="127.0.0.1:8080:8080"

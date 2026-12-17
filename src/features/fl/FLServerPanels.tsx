@@ -19,6 +19,7 @@ import { ErrorNote } from '../../components/ui'
 import { useList, useResource } from '../../hooks/useApi'
 import type { Page } from '../../services/http'
 import { SchemaVersionChip } from '../../components/SchemaVersionChip'
+import { flSchemaLabel } from '../../utils/trafficModels'
 import { VersionChip } from './FLStatus'
 import { flPollMs, isOnline, serverApiPath } from './flApi'
 import type { FLAudit, FLRound, FLServer, FLSnapshot } from './flApi'
@@ -48,9 +49,7 @@ export function FLOverview({ server }: { server: FLServer }) {
   const online = isOnline(server)
   const stats = [
     [t('fl.round_status'), server.currentRoundStatus ?? '—'],
-    [t('agents.wizard_model'), server.schemaVersion === 'lstm-v1'
-      ? t('agents.wizard_model_v1')
-      : server.schemaVersion === 'v1' ? t('agents.wizard_model_v2') : '—'],
+    [t('agents.wizard_model'), flSchemaLabel(server.schemaVersion)],
     [t('agents.training_round'), server.currentRoundId ?? '—'],
     [t('fl.model_version'), server.currentModelVersion ?? '—'],
     [t('fl.valid_clients'), server.validClientsCount],
