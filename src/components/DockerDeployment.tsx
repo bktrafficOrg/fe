@@ -64,7 +64,7 @@ export function DockerDeployment({
   const { t } = useTranslation()
   const [mode, setMode] = useState<Mode>('cli')
   const { data, loading, failed, refresh } = useImageVersions(component)
-  const versions = (data?.versions ?? []).filter(({ tag }) => imageTagMatchesModel(tag, modelId, component))
+  const versions = (data?.versions ?? []).filter(({ tag }) => imageTagMatchesModel(tag, modelId))
   const [chosenTag, setChosenTag] = useState('')
   const selectedTag =
     versions.find(({ tag }) => tag === chosenTag)?.tag ?? versions[0]?.tag ?? ''

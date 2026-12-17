@@ -1,9 +1,13 @@
 import type { AgentModelId } from '../features/agents/types'
-import type { ImageComponent } from '../hooks/useImageVersions'
 
 export const trafficModelLabels: Record<AgentModelId, string> = {
   'lstm-v1': 'LSTM V1',
   'gcn-lstm-v2': 'GCN–LSTM V2',
+}
+
+const imageTagPatterns: Record<AgentModelId, RegExp> = {
+  'lstm-v1': /^v1([.-]|$)/,
+  'gcn-lstm-v2': /^(?:v2([.-]|$)|latest$)/,
 }
 
 export function modelIdForFLSchema(schemaVersion?: string): AgentModelId | undefined {
@@ -16,10 +20,6 @@ export function flSchemaLabel(schemaVersion: string): string {
   return modelId ? trafficModelLabels[modelId] : schemaVersion
 }
 
-export function imageTagMatchesModel(tag: string, modelId: AgentModelId, component: ImageComponent): boolean {
-  const isV1 = tag === 'v1' || tag.startsWith('v1-')
-  if (modelId === 'lstm-v1') return isV1
-  // Older Edge Agent releases used tags without a model prefix.
-  if (component === 'agent') return !isV1
-  return tag === 'latest' || tag === 'v2' || tag.startsWith('v2-')
+export function imageTagMatchesModel(tag: string, modelId: AgentModelId): boolean {
+  return imageTagPatterns[modelId].test(tag)
 }
