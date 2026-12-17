@@ -219,7 +219,8 @@ function LocalTrainingSettings({ agent, onChanged }: { agent: Agent; onChanged: 
   const currentCron = saved?.localTrainingCron ?? agent.localTrainingCron ?? '0 3 * * *'
   const currentTraining = saved?.localTraining ?? agent.localTraining
   const currentEnforce = currentTraining?.enforceMinBuckets ?? true
-  const currentBuckets = currentTraining?.minTrainingBuckets ?? 96
+  const bucketMinutes = agent.modelId === 'lstm-v1' ? 5 : 15
+  const currentBuckets = currentTraining?.minTrainingBuckets ?? (20 * 60) / bucketMinutes
   const enforce = draft.enforce ?? currentEnforce
   const buckets = draft.buckets ?? String(currentBuckets)
   const parsedBuckets = Number(buckets)
@@ -248,7 +249,12 @@ function LocalTrainingSettings({ agent, onChanged }: { agent: Agent; onChanged: 
             {
               localTrainingEpochs: parsedEpochs,
               localTrainingCron: cron.trim(),
-              localTraining: { enforceMinBuckets: enforce, minTrainingBuckets: savedBucketValue },
+              ...((enforce !== currentEnforce || savedBucketValue !== currentBuckets) && {
+                localTraining: {
+                  ...(enforce !== currentEnforce && { enforceMinBuckets: enforce }),
+                  ...(savedBucketValue !== currentBuckets && { minTrainingBuckets: savedBucketValue }),
+                },
+              }),
             },
           )
           setSaved(config)
@@ -281,7 +287,7 @@ function LocalTrainingSettings({ agent, onChanged }: { agent: Agent; onChanged: 
           }
         />
         <TextField
-          label={t('agents.minimum_training_buckets')}
+          label={t('agents.minimum_training_buckets', { minutes: bucketMinutes })}
           type="number"
           size="small"
           value={buckets}
