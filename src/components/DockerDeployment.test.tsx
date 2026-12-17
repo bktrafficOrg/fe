@@ -21,7 +21,7 @@ const repository = 'ghcr.io/bktrafficorg/bktraffic-server'
 
 function useCatalog(...tags: string[]) {
   vi.mocked(useImageVersions).mockReturnValue({
-    data: { repository, versions: tags.map((tag) => ({ tag, label: tag, isLatest: false, publishedAt: null })) },
+    data: { repository, versions: tags.map((tag) => ({ tag, label: `${tag} (18/12/2026)`, isLatest: false, publishedAt: null })) },
     loading: false,
     failed: false,
     refresh: vi.fn(),
@@ -38,6 +38,7 @@ describe('FL Server deployment', () => {
     const markup = renderToStaticMarkup(<FLServerDeployment serverId="server" schemaVersion={schemaVersion} />)
 
     expect(markup).toContain(`${repository}:${expectedTag}&#x27;`)
+    expect(markup).not.toContain('18/12/2026')
     expect(markup).not.toContain(`${repository}:legacy`)
   })
 

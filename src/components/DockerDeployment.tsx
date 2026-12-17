@@ -172,9 +172,9 @@ export function DockerDeployment({
           onChange={(event) => setChosenTag(event.target.value)}
           sx={{ minWidth: 104, maxWidth: 320 }}
         >
-          {versions.map(({ tag, label }) => (
+          {versions.map(({ tag }) => (
             <MenuItem key={tag} value={tag}>
-              {label}
+              {tag}
             </MenuItem>
           ))}
         </TextField>
