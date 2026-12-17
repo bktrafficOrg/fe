@@ -12,6 +12,7 @@ import {
   Paper,
   Snackbar,
   Stack,
+  Tooltip as MuiTooltip,
   Typography,
 } from '@mui/material'
 import type { Theme } from '@mui/material/styles'
@@ -28,7 +29,7 @@ import 'leaflet/dist/leaflet.css'
 import { formatDate } from '../../../utils/format'
 import type { AgentModelId } from '../../agents/types'
 import type { Profile } from '../../auth/types'
-import { voyagerAttribution, useBasemap } from '../basemap'
+import { positronTiles, voyagerAttribution } from '../basemap'
 import {
   type TrafficLevel,
   type TrafficPosition,
@@ -129,9 +130,12 @@ export default function TrafficMapPage({
   logoutError: string
 }) {
   const { t, i18n } = useTranslation()
-  const basemap = useBasemap()
   const [map, setMap] = useState<LeafletMap | null>(null)
   const [modelId, setModelId] = useState<AgentModelId>(defaultModelId)
+  const modelLabels: Record<AgentModelId, string> = {
+    'lstm-v1': t('agents.wizard_model_v1'),
+    'gcn-lstm-v2': t('agents.wizard_model_v2'),
+  }
   const [selection, setSelection] = useState<{ minutes: number; targetTimeMs: number }>(() => ({
     minutes: 0,
     targetTimeMs: observedBucketStart(Date.now()),
@@ -150,8 +154,10 @@ export default function TrafficMapPage({
     selection.targetTimeMs, observed, modelId,
   )
   const routes = useMemo(() => (forecast?.data ?? []).flatMap((row) =>
-    row.polyline && row.polyline.length >= 2
-      ? [{ ...row, polyline: row.polyline }]
+    row.polyline && row.polyline.length >= 2 &&
+    row.level !== 'no_data' && row.agentCount > 0 &&
+    typeof row.speedKmh === 'number' && Number.isFinite(row.speedKmh)
+      ? [{ ...row, polyline: row.polyline, speedKmh: row.speedKmh }]
       : [],
   ), [forecast])
 
@@ -232,7 +238,6 @@ export default function TrafficMapPage({
         range: `${ratioFormat.format(thresholds.congested)} – < ${ratioFormat.format(thresholds.slow)}`,
       },
       { level: 'jam', range: `< ${ratioFormat.format(thresholds.congested)}` },
-      { level: 'no_data', range: '' },
     ] satisfies { level: TrafficLevel; range: string }[])
 
   return (
@@ -264,13 +269,11 @@ export default function TrafficMapPage({
           maxZoom={20}
           zoomControl={false}
         >
-          {basemap?.url && (
-            <TileLayer
-              url={basemap.url}
-              attribution={voyagerAttribution}
-              maxZoom={20}
-            />
-          )}
+          <TileLayer
+            url={positronTiles}
+            attribution={voyagerAttribution}
+            maxZoom={20}
+          />
           <FlyToPlace
             target={place}
             currentPosition={currentLocation?.position ?? null}
@@ -304,13 +307,9 @@ export default function TrafficMapPage({
                           minutes: selection.minutes,
                         })}
                   </div>
-                  {speedKmh !== null && (
-                    <div>
-                      {t('traffic_map.speed', {
-                        value: speedFormat.format(speedKmh),
-                      })}
-                    </div>
-                  )}
+                  <div>
+                    {t('traffic_map.speed', { value: speedFormat.format(speedKmh) })}
+                  </div>
                   {speedRatio !== null && (
                     <div>
                       {t('traffic_map.speed_ratio', {
@@ -434,15 +433,6 @@ export default function TrafficMapPage({
               setNoNearbyNode(false)
             }}
           />
-          {basemap && !basemap.url && (
-            <Alert severity="warning" sx={compactAlert}>
-              {t(
-                basemap.error
-                  ? 'traffic_map.basemap_load_failed'
-                  : 'traffic_map.basemap_unavailable',
-              )}
-            </Alert>
-          )}
         </Stack>
 
         <MapTopRightMenu
@@ -598,23 +588,36 @@ export default function TrafficMapPage({
               )}
             </Paper>
           )}
-          <Paper sx={[glassSurface, { py: 0.5, px: 2, borderRadius: 3 }]}>
-            <TextField
-              select
-              size="small"
-              label={t('agents.wizard_model')}
-              value={modelId}
-              sx={{ mt: 1 }}
-              onChange={(event) => {
-                const model = event.target.value
-                if (model !== 'lstm-v1' && model !== 'gcn-lstm-v2') return
-                setModelId(model)
-                setSelection({ minutes: 0, targetTimeMs: observedBucketStart(Date.now(), model) })
-              }}
-            >
-              <MenuItem value="gcn-lstm-v2">{t('agents.wizard_model_v2')}</MenuItem>
-              <MenuItem value="lstm-v1">{t('agents.wizard_model_v1')}</MenuItem>
-            </TextField>
+          <Paper sx={[glassSurface, { py: 0.5, px: 2, borderRadius: 3, boxSizing: 'border-box', minWidth: 0 }]}>
+            <MuiTooltip title={modelLabels[modelId]} arrow placement="top" describeChild>
+              <TextField
+                select
+                fullWidth
+                size="small"
+                label={t('agents.wizard_model')}
+                value={modelId}
+                sx={{
+                  mt: 1,
+                  minWidth: 0,
+                  maxWidth: '100%',
+                  '& .MuiSelect-select': {
+                    minWidth: 0,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  },
+                }}
+                onChange={(event) => {
+                  const model = event.target.value
+                  if (model !== 'lstm-v1' && model !== 'gcn-lstm-v2') return
+                  setModelId(model)
+                  setSelection({ minutes: 0, targetTimeMs: observedBucketStart(Date.now(), model) })
+                }}
+              >
+                <MenuItem value="gcn-lstm-v2">{modelLabels['gcn-lstm-v2']}</MenuItem>
+                <MenuItem value="lstm-v1">{modelLabels['lstm-v1']}</MenuItem>
+              </TextField>
+            </MuiTooltip>
             <TimeHorizonSlider
               modelId={modelId}
               value={selection.minutes}

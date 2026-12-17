@@ -24,7 +24,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useImageVersions, type ImageComponent } from '../hooks/useImageVersions'
 import type { AgentModelId } from '../features/agents/types'
-import { imageTagMatchesModel, trafficModelLabels } from '../utils/trafficModels'
+import { deploymentImageVersions, trafficModelLabels } from '../utils/trafficModels'
 import { CopyButton } from './CopyButton'
 
 type Mode = 'cli' | 'compose'
@@ -64,10 +64,10 @@ export function DockerDeployment({
   const { t } = useTranslation()
   const [mode, setMode] = useState<Mode>('cli')
   const { data, loading, failed, refresh } = useImageVersions(component)
-  const versions = (data?.versions ?? []).filter(({ tag }) => imageTagMatchesModel(tag, modelId))
+  const { versions, defaultTag } = deploymentImageVersions(data?.versions ?? [], modelId)
   const [chosenTag, setChosenTag] = useState('')
   const selectedTag =
-    versions.find(({ tag }) => tag === chosenTag)?.tag ?? versions[0]?.tag ?? ''
+    versions.find(({ tag }) => tag === chosenTag)?.tag ?? defaultTag
   const imageReference = `${data?.repository}:${selectedTag}`
   const backend = new URL(
     import.meta.env.VITE_BACKEND_URL ||
