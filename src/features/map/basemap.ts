@@ -9,7 +9,7 @@ export const voyagerAttribution =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attribution/">CARTO</a>'
 export const initialCenter: [number, number] = [10.7769, 106.7009]
 
-export function useBasemap() {
+export function useBasemap(tileTemplate = voyagerTiles) {
   const [config, setConfig] = useState<{ url?: string; error?: boolean }>()
 
   useEffect(() => {
@@ -21,7 +21,7 @@ export function useBasemap() {
         if (!request.signal.aborted) {
           setConfig({
             url: cartoBasemapKey
-              ? voyagerTiles + '?key=' + encodeURIComponent(cartoBasemapKey)
+              ? tileTemplate + '?key=' + encodeURIComponent(cartoBasemapKey)
               : undefined,
           })
         }
@@ -31,7 +31,7 @@ export function useBasemap() {
       },
     )
     return () => request.abort()
-  }, [])
+  }, [tileTemplate])
 
   return config
 }

@@ -29,7 +29,7 @@ import 'leaflet/dist/leaflet.css'
 import { formatDate } from '../../../utils/format'
 import type { AgentModelId } from '../../agents/types'
 import type { Profile } from '../../auth/types'
-import { positronTiles, voyagerAttribution } from '../basemap'
+import { positronTiles, useBasemap, voyagerAttribution } from '../basemap'
 import {
   type TrafficLevel,
   type TrafficPosition,
@@ -130,6 +130,7 @@ export default function TrafficMapPage({
   logoutError: string
 }) {
   const { t, i18n } = useTranslation()
+  const basemap = useBasemap(positronTiles)
   const [map, setMap] = useState<LeafletMap | null>(null)
   const [modelId, setModelId] = useState<AgentModelId>(defaultModelId)
   const modelLabels: Record<AgentModelId, string> = {
@@ -269,11 +270,13 @@ export default function TrafficMapPage({
           maxZoom={20}
           zoomControl={false}
         >
-          <TileLayer
-            url={positronTiles}
-            attribution={voyagerAttribution}
-            maxZoom={20}
-          />
+          {basemap?.url && (
+            <TileLayer
+              url={basemap.url}
+              attribution={voyagerAttribution}
+              maxZoom={20}
+            />
+          )}
           <FlyToPlace
             target={place}
             currentPosition={currentLocation?.position ?? null}
@@ -433,6 +436,15 @@ export default function TrafficMapPage({
               setNoNearbyNode(false)
             }}
           />
+          {basemap && !basemap.url && (
+            <Alert severity="warning" sx={compactAlert}>
+              {t(
+                basemap.error
+                  ? 'traffic_map.basemap_load_failed'
+                  : 'traffic_map.basemap_unavailable',
+              )}
+            </Alert>
+          )}
         </Stack>
 
         <MapTopRightMenu
